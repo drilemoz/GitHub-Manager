@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:github_manager/core/errors/app_exception.dart';
+import 'package:github_manager/core/utils/gradle_version_reader.dart';
 import 'package:github_manager/features/projects/domain/zip_project.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -467,8 +468,7 @@ class LocalProjectService {
           RegExp(r'''versionCode\s*(?:=\s*)?(\d+)''').firstMatch(text)?.group(1) ?? '',
         );
         useVersion(
-          RegExp(r'''versionName\s*(?:=\s*)?["']([^"']+)["']''')
-              .firstMatch(text)?.group(1)?.trim(),
+          GradleVersionReader.read(text),
           source,
           code: code,
         );

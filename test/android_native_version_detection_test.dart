@@ -67,6 +67,47 @@ android {
     expect(info.technologies, contains('Kotlin'));
   });
 
+  test('resumo, detalhes e ZIP não usam código de assinatura como versão', () async {
+    const gradle = """
+val v = properties.getProperty("versionName")
+android {
+  defaultConfig {
+    versionName = v
+    versionCode = 42
+  }
+  signingConfigs {
+    if (!keyPath.isNullOrBlank()) create("release") { }
+  }
+}
+""";
+    final service = RepositoryProjectInfoService(_FakeGitHubApiClient(gradle));
+    const repository = GitHubRepository(
+      id: 1,
+      name: 'Nomade-Raiz',
+      fullName: 'owner/Nomade-Raiz',
+      isPrivate: false,
+      isArchived: false,
+      defaultBranch: 'main',
+      updatedAt: null,
+      htmlUrl: 'https://github.com/owner/Nomade-Raiz',
+      language: 'Kotlin',
+    );
+    expect((await service.loadSummary(repository)).version, isNull);
+    final info = await service.load(repository);
+    expect(info.version, isNull);
+    expect(info.versionCode, 42);
+
+    final temp = await Directory.systemTemp.createTemp('gm-invalid-version-');
+    addTearDown(() => temp.delete(recursive: true));
+    final archive = Archive()
+      ..addFile(ArchiveFile('app/build.gradle.kts', utf8.encode(gradle).length, utf8.encode(gradle)))
+      ..addFile(ArchiveFile('app/src/main/AndroidManifest.xml', 11, utf8.encode('<manifest/>')));
+    final zip = File('${temp.path}/native.zip')..writeAsBytesSync(ZipEncoder().encode(archive));
+    final preview = await LocalProjectService().analyzeZip(zip.path);
+    expect(preview.version, isNull);
+    expect(preview.versionCode, 42);
+  });
+
   test('leitura do repositório respeita a branch escolhida para o envio', () async {
     final client = _FakeGitHubApiClient(nativeGradle);
     final service = RepositoryProjectInfoService(client);

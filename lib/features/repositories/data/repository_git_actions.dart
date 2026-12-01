@@ -257,9 +257,7 @@ mixin _RepositoryGitActionsOperations
           if (version?.isNotEmpty == true) return version;
         } else if (path.endsWith('build.gradle') ||
             path.endsWith('build.gradle.kts')) {
-          final name = RegExp(
-            r'''versionName\s*(?:=\s*)?["']([^"']+)["']''',
-          ).firstMatch(text)?.group(1)?.trim();
+          final name = GradleVersionReader.read(text);
           final code = RegExp(r'''versionCode\s*(?:=\s*)?(\d+)''')
               .firstMatch(text)
               ?.group(1)

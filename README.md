@@ -1,4 +1,6 @@
-# GitHub Manager 2.0.155
+# GitHub Manager 2.0.156
+
+> Versão 2.0.156+200170: corrige a identificação de versões Android e o cabeçalho do projeto. Consulte docs/RELEASE_2.0.156.md.
 
 > Versão 2.0.155+200169: corrige a validação da versão da build #143. Consulte docs/RELEASE_2.0.155.md.
 

@@ -265,9 +265,15 @@ class _RepositoryHeader extends StatelessWidget {
             runSpacing: 7,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (info.version?.isNotEmpty == true)
-                _HeaderMetaChip(icon: Icons.sell_outlined,
-                  label: 'v${info.version}', highlighted: true),
+              _HeaderMetaChip(
+                icon: Icons.sell_outlined,
+                label: info.version?.isNotEmpty == true
+                    ? 'v${info.version}'
+                    : detailsLoading
+                        ? 'Buscando versão…'
+                        : 'Versão não identificada',
+                highlighted: info.version?.isNotEmpty == true,
+              ),
               if (info.targetSdk != null)
                 _HeaderMetaChip(icon: Icons.android_outlined,
                   label: 'SDK ${info.targetSdk}'),
@@ -374,12 +380,16 @@ class _HeaderMetaChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: highlighted ? scheme.primary : scheme.onSurfaceVariant),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: highlighted ? scheme.primary : scheme.onSurface,
-                ),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: highlighted ? scheme.primary : scheme.onSurface,
+                  ),
+            ),
           ),
         ],
       ),

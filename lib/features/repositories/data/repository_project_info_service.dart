@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:github_manager/features/repositories/data/android_project_name_resolver.dart';
 
 import 'package:github_manager/core/errors/app_exception.dart';
+import 'package:github_manager/core/utils/gradle_version_reader.dart';
 import 'package:github_manager/core/network/github_api_client.dart';
 import 'package:github_manager/features/repositories/domain/github_repository.dart';
 import 'package:github_manager/features/repositories/domain/repository_project_info.dart';
@@ -216,9 +217,7 @@ class RepositoryProjectInfoService {
         for (final gradlePath in gradleCandidates) {
           final raw = await readPath(gradlePath);
           if (raw == null) continue;
-          version = RegExp(
-            r'''versionName\s*(?:=\s*)?["']([^"']+)["']''',
-          ).firstMatch(raw)?.group(1)?.trim();
+          version = GradleVersionReader.read(raw);
           if (version?.isNotEmpty == true) {
             versionSource = gradlePath;
             break;
@@ -563,9 +562,7 @@ class RepositoryProjectInfoService {
               r'''namespace\s*(?:=\s*)?["']([^"']+)["']''',
             ).firstMatch(raw)?.group(1)?.trim();
             if (version == null) {
-              version = RegExp(
-                r'''versionName\s*(?:=\s*)?["']([^"']+)["']''',
-              ).firstMatch(raw)?.group(1)?.trim();
+              version = GradleVersionReader.read(raw);
               if (version != null) versionSource = gradlePath;
             }
             versionCode ??= int.tryParse(

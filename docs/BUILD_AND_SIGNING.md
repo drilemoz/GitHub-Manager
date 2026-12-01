@@ -5,7 +5,7 @@ O novo GitHub Manager possui identidade própria e definitiva.
 ## Identidade Android
 
 - applicationId: `br.com.githubmanager.app`
-- versão atual: `2.0.155+200169`
+- versão atual: `2.0.156+200170`
 - build: Release AOT universal
 
 ## Secrets obrigatórios

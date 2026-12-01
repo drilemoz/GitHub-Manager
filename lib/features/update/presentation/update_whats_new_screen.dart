@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class UpdateWhatsNewScreen extends StatelessWidget {
-  static const releaseNotesVersion = '2.0.155';
+  static const releaseNotesVersion = '2.0.156';
 
   const UpdateWhatsNewScreen({
     required this.versionLabel,
@@ -70,8 +70,8 @@ class UpdateWhatsNewScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     const _UpdateItem(
                       icon: Icons.check_circle_outline,
-                      title: 'Correção da build Android',
-                      description: 'A validação da versão foi sincronizada com a documentação. Os indicadores Público e Privado continuam disponíveis.',
+                      title: 'Identificação de versões Android',
+                      description: 'O código Gradle não aparece mais como versão. Se a versão não puder ser lida, o cabeçalho informa isso de forma compacta.',
                     ),
                   ],
                 ),

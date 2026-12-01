@@ -1,3 +1,7 @@
+# 2.0.156 — Identificação de versões Android
+
+`version: 2.0.156+200170` é a versão canônica. Incremento sobre `2.0.155+200169`. Consulte `docs/RELEASE_2.0.156.md`.
+
 # 2.0.155 — Correção da build #143
 
 `version: 2.0.155+200169` é a versão canônica. Incremento sobre `2.0.154+200168`. Consulte `docs/RELEASE_2.0.155.md`.
