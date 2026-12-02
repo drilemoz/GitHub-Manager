@@ -8,10 +8,12 @@ import 'package:github_manager/features/builds/presentation/smart_apk_picker.dar
 import 'package:github_manager/features/builds/domain/action_artifact.dart';
 import 'package:github_manager/features/builds/domain/apk_variant.dart';
 import 'package:github_manager/features/builds/domain/release_asset.dart';
+import 'package:github_manager/features/repositories/presentation/repository_release_cleanup_screen.dart';
 import 'package:github_manager/features/builds/domain/release_asset_group.dart';
 import 'package:github_manager/features/builds/presentation/build_providers.dart';
 import 'package:github_manager/features/downloads/presentation/download_providers.dart';
 import 'package:github_manager/features/repositories/presentation/repository_providers.dart';
+import 'package:github_manager/features/repositories/presentation/repository_apk_status_provider.dart';
 import 'package:github_manager/features/uploads/presentation/upload_center_button.dart';
 
 part 'repository_artifacts_widgets.dart';
@@ -19,7 +21,7 @@ part 'repository_artifacts_screen_actions.dart';
 
 enum _ArtifactListFilter { all, releases, artifacts }
 
-enum _ArtifactsMenuAction { select, deleteOlder, help }
+enum _ArtifactsMenuAction { select, manageReleases, deleteOlder, help }
 
 class RepositoryArtifactsScreen extends ConsumerStatefulWidget {
   const RepositoryArtifactsScreen({
@@ -92,6 +94,13 @@ class _RepositoryArtifactsScreenState
             ),
           ] else ...[
             IconButton(
+              tooltip: 'Atualizar APKs e Releases',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () async {
+                try { await _refresh(); } catch (_) { /* Erros nas listas. */ }
+              },
+            ),
+            IconButton(
               onPressed: _toggleSearch,
               tooltip: _searchMode ? 'Fechar busca' : 'Buscar arquivo',
               icon: Icon(
@@ -135,6 +144,10 @@ class _RepositoryArtifactsScreenState
                       leading: Icon(Icons.checklist_rounded),
                       title: Text('Selecionar artifacts'),
                     ),
+                  ),
+                  PopupMenuItem(
+                    value: _ArtifactsMenuAction.manageReleases,
+                    child: ListTile(dense: true, leading: Icon(Icons.new_releases_outlined), title: Text('Gerenciar Releases')),
                   ),
                   PopupMenuItem(
                     value: _ArtifactsMenuAction.deleteOlder,
@@ -189,6 +202,12 @@ class _RepositoryArtifactsScreenState
                       child: Text(_message(artifactSnapshot.error!)),
                     ),
                   ),
+                  if (!widget.readOnly)
+                    OutlinedButton.icon(
+                      onPressed: _openReleaseCleanup,
+                      icon: const Icon(Icons.checklist_rounded),
+                      label: const Text('Selecionar e excluir Releases'),
+                    ),
                 ],
               );
             }
@@ -240,6 +259,12 @@ class _RepositoryArtifactsScreenState
                         releases: releaseGroups.length,
                         artifacts: artifacts.length,
                         filterLabel: _filterLabel,
+                      ),
+                    if (!_selectionMode && !widget.readOnly)
+                      OutlinedButton.icon(
+                        onPressed: _openReleaseCleanup,
+                        icon: const Icon(Icons.checklist_rounded),
+                        label: const Text('Selecionar e excluir Releases'),
                       ),
                     if (!_selectionMode) const SizedBox(height: 10),
                     if (releaseLoading && !_selectionMode)

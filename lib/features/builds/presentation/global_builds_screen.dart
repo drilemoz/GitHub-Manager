@@ -302,7 +302,7 @@ class _GlobalBuildsScreenState extends ConsumerState<GlobalBuildsScreen>
         await showDialog<void>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Nenhum APK encontrado'),
+            title: Text(failedSources > 0 ? 'Consulta de APKs incompleta' : 'Nenhum APK encontrado'),
             content: Text(failedSources == 2
                 ? 'Não foi possível consultar artifacts nem Releases. Verifique a conexão e as permissões do GitHub e tente novamente.'
                 : failedSources == 1

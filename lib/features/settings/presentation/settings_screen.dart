@@ -443,16 +443,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   children: const [
                     _ChangeNote(
-                      version: '2.0.159',
-                      text: 'Sincroniza workflows com o ZIP, com prévia de exclusões e opção de preservar.',
+                      version: '2.0.162',
+                      text: 'Recupera Releases ausentes e localiza APKs pela tag e commit da build.',
                     ),
                     _ChangeNote(
-                      version: '2.0.158',
-                      text: 'Central AL Sistemas: Sobre, apoio, comunicados e configuração offline.',
+                      version: '2.0.161',
+                      text: 'Gerencia Releases completas em lote, com seleção e detalhes das falhas.',
                     ),
                     _ChangeNote(
-                      version: '2.0.157',
-                      text: 'Filtra os arquivos compatíveis ao importar Secrets, preservando .env e variantes.',
+                      version: '2.0.160',
+                      text: 'Mostra o identificador do pacote Android na lista de projetos.',
                     ),
                   ],
                 ),

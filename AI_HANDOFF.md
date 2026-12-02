@@ -1,3 +1,29 @@
+# GitHub Manager 2.0.162+200176 — Recuperação de Releases e APKs (2026-12-02)
+
+- Caso real: UaiTeclado beta.19, commit 4604d08, Release por tag disponível com cinco APKs, ausente da coleção REST consultada. Não foi determinada a causa interna da inconsistência do GitHub.
+- Busca por build prioriza `/releases/tags/{tag}` com e sem prefixo `v`, removendo o sufixo de empacotamento `-source` e metadados de build. Confirma o commit informado pela Release ou resolve a tag para o commit. Não associa APKs apenas pelo nome da versão. Se a consulta direta não encontrar APK, utiliza a coleção geral; uma tentativa adicional curta para builds bem-sucedidas sem resultado. Falhas de rede/permissão não equivalem a ausência.
+- Catálogo de APKs, atalho e gerenciador de Releases complementam a listagem com consultas diretas limitadas a oito tags ausentes, descobertas por tags recentes, execuções recentes ou pistas de builds bem-sucedidas observadas na sessão. Deduplicação por ID e ordenação dos APKs por publicação. Consultas auxiliares são de melhor esforço e não garantem recuperar toda publicação omitida pela API.
+- Atualização manual visível em APKs; invalidação das consultas compartilhadas quando uma build bem-sucedida é detectada na tela Builds ou nos detalhes. Limpeza anterior reconsulta os arquivos antes da exclusão. Nenhuma alteração no workflow, assinatura, SDK 36 ou lógica de exclusão por ID.
+- Testes de regressão Dart adicionados para ausência na coleção, sufixo source, commit divergente, erros HTTP, recuperação e deduplicação. Flutter/Dart, compilação e teste no aparelho pendentes por indisponibilidade do SDK neste ambiente.
+
+# GitHub Manager 2.0.161+200175 — Exclusão de Releases (2026-12-02)
+
+- Tela APKs: botão Selecionar e excluir Releases, com consulta das publicações reais, inclusive sem anexos, independente dos artifacts.
+- Seleção individual, de todas ou das anteriores; seleção automática conserva a publicação não rascunho mais recente por data e não seleciona datas desconhecidas ou rascunhos.
+- Exclusão por ID da Release, não por ID do asset ou grupo visual. Confirmação lista tags e esclarece a remoção de todos os anexos e notas; tags Git, execuções e código-fonte não são apagados.
+- Progresso por publicação, falhas individuais, nova consulta ao final. A limpeza antiga de APKs continua separada, com progresso, erros detalhados e tratamento independente das duas fontes.
+- Paginação de Releases até 10 mil registros com bloqueio de respostas incompletas ou duplicadas. SDK 36, workflows e AL Sistemas Core preservados.
+- Flutter analyze/test, compilação APK e validação remota pendentes; nenhum recurso remoto foi excluído nesta entrega.
+
+# GitHub Manager 2.0.160+200174 — Pacotes Android na lista (2026-12-02)
+
+- Exibe o applicationId Android em uma linha compacta abaixo do título (até duas linhas quando necessário), independentemente da descrição.
+- Consulta Gradle Kotlin/Groovy do módulo principal mesmo quando a versão já foi identificada; usa metadados explícitos como alternativa. Não usa namespace ou nome Flutter como pacote.
+- Valores não identificados ficam ocultos; variantes, sufixos e expressões dinâmicas não são avaliados. Repositórios acompanhados mantêm a consulta reduzida anterior.
+- Preserva SDK 36, atualização própria, sincronização de workflows e AL Sistemas Core.
+
+Testes Dart e APK pendentes de CI.
+
 # GitHub Manager 2.0.159+200173 — Sincronização de workflows (2026-12-01)
 
 - O envio manual permite sincronizar workflows com o ZIP ou preservar os anteriores; por padrão sincroniza quando há YAML de workflow no ZIP e caminhos obsoletos na branch.

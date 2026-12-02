@@ -1,3 +1,15 @@
+# 2.0.162 — Recuperação de Releases e APKs
+
+`version: 2.0.162+200176` é a versão canônica. Incremento sobre `2.0.161+200175`. Consulte `docs/RELEASE_2.0.162.md`.
+
+# 2.0.161 — Exclusão de Releases
+
+`version: 2.0.161+200175` é a versão canônica. Incremento sobre `2.0.160+200174`. Consulte `docs/RELEASE_2.0.161.md`.
+
+# 2.0.160 — Pacotes Android na lista
+
+`version: 2.0.160+200174` é a versão canônica. Incremento sobre `2.0.159+200173`. Consulte `docs/RELEASE_2.0.160.md`.
+
 # 2.0.159 — Sincronização de workflows
 
 `version: 2.0.159+200173` é a versão canônica. Incremento sobre `2.0.158+200172`. Consulte `docs/RELEASE_2.0.159.md`.

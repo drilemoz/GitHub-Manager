@@ -7,6 +7,7 @@ import 'package:github_manager/core/network/github_api_client.dart';
 import 'package:github_manager/features/builds/domain/action_artifact.dart';
 import 'package:github_manager/features/builds/domain/build_manifest.dart';
 import 'package:github_manager/features/builds/domain/release_asset.dart';
+import 'package:github_manager/features/builds/domain/github_release.dart';
 import 'package:github_manager/features/builds/domain/release_asset_group.dart';
 import 'package:github_manager/features/repositories/domain/repository_git_models.dart';
 import 'package:path/path.dart' as p;
@@ -45,6 +46,18 @@ class ArtifactService {
   ArtifactService(this._client);
 
   final GitHubApiClient _client;
+  final _buildTagHints = <String, Set<String>>{};
+
+  /// Conserva somente pistas de versão durante a sessão, nunca APKs antigos.
+  void rememberSuccessfulBuild(String repo, RepositoryWorkflowRun run) {
+    if (run.conclusion != 'success') return;
+    final tags = _versionTags(run.detectedVersion);
+    if (tags.isEmpty) return;
+    final key = repo.toLowerCase();
+    final old = _buildTagHints.remove(key) ?? <String>{};
+    _buildTagHints[key] = {...tags, ...old}.take(8).toSet();
+    if (_buildTagHints.length > 32) _buildTagHints.remove(_buildTagHints.keys.first);
+  }
 
   Future<List<ActionArtifact>> listArtifacts(String repositoryFullName) async {
     final artifacts = <ActionArtifact>[];
@@ -223,14 +236,71 @@ class ArtifactService {
     return deleted;
   }
 
-  Future<List<ReleaseAsset>> listReleaseAssets(String repositoryFullName) async {
-    final result = <ReleaseAsset>[];
-    for (var page = 1; page <= 5; page++) {
+  Future<List<GitHubRelease>> listGitHubReleases(String repositoryFullName) async {
+    final releases = <GitHubRelease>[];
+    final seen = <int>{};
+    for (var page = 1; page <= 100; page++) {
       final response = await _client.get<List<dynamic>>(
         '/repos/$repositoryFullName/releases',
         queryParameters: {'per_page': 100, 'page': page},
       );
-      final releases = response.data ?? const <dynamic>[];
+      final raw = response.data;
+      if (raw == null || raw.any((item) => item is! Map)) {
+        throw const FormatException('Lista de Releases inválida.');
+      }
+      for (final item in raw) {
+        final release = GitHubRelease.fromJson(Map<String, dynamic>.from(item as Map));
+        if (!seen.add(release.id)) {
+          throw const FormatException('Releases duplicadas; atualize a lista.');
+        }
+        releases.add(release);
+      }
+      if (raw.length < 100) return List<GitHubRelease>.unmodifiable(releases);
+    }
+    throw StateError('Lista de Releases incompleta; exclusão bloqueada.');
+  }
+
+  Future<void> deleteGitHubRelease({required String repositoryFullName,
+    required int releaseId}) async {
+    if (releaseId <= 0) throw ArgumentError.value(releaseId, 'releaseId');
+    await _client.delete<void>('/repos/$repositoryFullName/releases/$releaseId');
+  }
+
+  Future<ReleaseDeletionResult> deleteGitHubReleases({
+    required String repositoryFullName,
+    required Iterable<GitHubRelease> releases,
+    void Function(int completed, int total, String tag)? onProgress,
+  }) async {
+    final items = {for (final release in releases) release.id: release}.values.toList();
+    final deleted = <int>{};
+    final failures = <int, String>{};
+    var completed = 0;
+    for (final release in items) {
+      onProgress?.call(completed, items.length, release.tagName);
+      try {
+        await deleteGitHubRelease(repositoryFullName: repositoryFullName, releaseId: release.id);
+        deleted.add(release.id);
+      } catch (error) {
+        failures[release.id] = '${release.tagName}: ${_cleanupMessage(error)}';
+      }
+      completed++;
+      onProgress?.call(completed, items.length, release.tagName);
+    }
+    return ReleaseDeletionResult(Set<int>.unmodifiable(deleted), Map<int, String>.unmodifiable(failures));
+  }
+
+  Future<List<ReleaseAsset>> listReleaseAssets(String repositoryFullName) async {
+    final result = <ReleaseAsset>[];
+    final seen = <int>{};
+    for (var page = 1; page <= 100; page++) {
+      final response = await _client.get<List<dynamic>>(
+        '/repos/$repositoryFullName/releases',
+        queryParameters: {'per_page': 100, 'page': page},
+      );
+      final releases = response.data;
+      if (releases == null || releases.any((item) => item is! Map)) {
+        throw const FormatException('Lista de Releases inválida.');
+      }
       for (final rawRelease in releases) {
         if (rawRelease is! Map) continue;
         final release = Map<String, dynamic>.from(rawRelease);
@@ -241,7 +311,9 @@ class ArtifactService {
         final releaseName = release['name'] as String? ?? tag;
         final targetCommitish = release['target_commitish'] as String? ?? '';
         final assets = release['assets'];
-        if (assets is! List) continue;
+        if (releaseId <= 0 || !seen.add(releaseId) || assets is! List || assets.any((item) => item is! Map)) {
+          throw const FormatException('Dados de Release incompletos ou duplicados.');
+        }
         for (final rawAsset in assets) {
           if (rawAsset is! Map) continue;
           final asset = ReleaseAsset.fromJson(
@@ -252,16 +324,134 @@ class ArtifactService {
             releaseName: releaseName,
             targetCommitish: targetCommitish,
           );
-          if (asset.id > 0) result.add(asset);
+          if (asset.id <= 0) throw const FormatException('Anexo de Release sem ID válido.');
+          result.add(asset);
         }
       }
       if (releases.length < 100) break;
+      if (page == 100) throw StateError('Lista de Releases incompleta.');
     }
     result.sort(
       (a, b) => (b.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
           .compareTo(a.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0)),
     );
     return List<ReleaseAsset>.unmodifiable(result);
+  }
+
+  /// Consulta exata, inclusive pre-releases. Apenas HTTP 404 representa
+  /// ausência; falhas de autorização, rede ou dados inválidos não são vazias.
+  Future<Map<String, dynamic>?> _releaseByTag(String repo, String tag) async {
+    try {
+      final response = await _client.get<Map<String, dynamic>>(
+        '/repos/$repo/releases/tags/${Uri.encodeComponent(tag)}',
+      );
+      final data = response.data;
+      if (data == null || data['tag_name'] != tag) {
+        throw const FormatException('Resposta de Release por tag incompatível.');
+      }
+      GitHubRelease.fromJson(data);
+      return data;
+    } on AppException catch (error) {
+      if (error.httpStatus == 404) return null;
+      rethrow;
+    }
+  }
+
+  static List<ReleaseAsset> _assetsFromRelease(Map<String, dynamic> release) {
+    final info = GitHubRelease.fromJson(release);
+    if (info.draft) return const [];
+    final raw = release['assets'] as List;
+    return raw.map((item) {
+      if (item is! Map) throw const FormatException('Anexo inválido.');
+      final asset = ReleaseAsset.fromJson(Map<String, dynamic>.from(item),
+        tagName: info.tagName, publishedAt: info.date, releaseId: info.id,
+        releaseName: info.name,
+        targetCommitish: release['target_commitish'] as String? ?? '');
+      if (asset.id <= 0) throw const FormatException('Anexo sem ID válido.');
+      return asset;
+    }).toList(growable: false);
+  }
+
+  /// Tags são pistas de descoberta, não evidência de que uma Release existe.
+  /// Limita consultas adicionais a oito tags recentes e evita polling contínuo.
+  Future<List<String>> _recentReleaseTags(String repo) async {
+    final tags = <String>{};
+    final fromRuns = <String>{};
+    Future<void> readTags() async {
+      try {
+        final response = await _client.get<List<dynamic>>('/repos/$repo/tags',
+          queryParameters: {'per_page': 12}).timeout(const Duration(seconds: 6));
+        for (final item in response.data ?? const []) {
+          if (item is Map && item['name'] is String) {
+            final tag = item['name'] as String;
+            if (tag.isNotEmpty && tag.length <= 200) tags.add(tag);
+          }
+        }
+      } catch (_) { /* Fonte auxiliar: a listagem oficial continua disponível. */ }
+    }
+    Future<void> readRuns() async {
+      try {
+        final response = await _client.get<Map<String, dynamic>>(
+          '/repos/$repo/actions/runs', queryParameters: {'per_page': 5, 'status': 'success'},
+        ).timeout(const Duration(seconds: 6));
+        final runs = response.data?['workflow_runs'];
+        if (runs is List) {
+          for (final item in runs) {
+            if (item is! Map) continue;
+            final run = RepositoryWorkflowRun.fromJson(Map<String, dynamic>.from(item));
+            fromRuns.addAll(_versionTags(run.detectedVersion));
+          }
+        }
+      } catch (_) { /* Acesso a Actions pode não estar disponível. */ }
+    }
+    await Future.wait<void>([readTags(), readRuns()]);
+    return {...?_buildTagHints[repo.toLowerCase()], ...fromRuns, ...tags}.toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>> _supplementalReleases(
+      String repo, Set<String> knownTags) async {
+    final hints = await _recentReleaseTags(repo);
+    final missing = hints.where((tag) => !knownTags.contains(tag)).take(8);
+    final results = await Future.wait(missing.map((tag) async {
+      try {
+        return await _releaseByTag(repo, tag).timeout(const Duration(seconds: 6));
+      } catch (_) {
+        // Descoberta auxiliar não invalida a resposta geral já recebida.
+        return null;
+      }
+    }));
+    return results.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  /// Catálogo de download: complementa a coleção quando o GitHub ainda não
+  /// indexou uma publicação. Não guarda resultados antigos em cache local.
+  Future<List<ReleaseAsset>> discoverReleaseAssets(String repo) async {
+    final listed = await listReleaseAssets(repo);
+    final byId = {for (final asset in listed) asset.id: asset};
+    final extra = await _supplementalReleases(repo, listed.map((a) => a.tagName).toSet());
+    for (final release in extra) {
+      for (final asset in _assetsFromRelease(release)) {
+        byId[asset.id] = asset;
+      }
+    }
+    final sorted = byId.values.toList()..sort((a, b) {
+      final date = (b.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+          .compareTo(a.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0));
+      return date != 0 ? date : b.id.compareTo(a.id);
+    });
+    return List<ReleaseAsset>.unmodifiable(sorted);
+  }
+
+  /// Inclui também publicações recentes que ainda não entraram na coleção.
+  Future<List<GitHubRelease>> discoverGitHubReleases(String repo) async {
+    final listed = await listGitHubReleases(repo);
+    final byId = {for (final release in listed) release.id: release};
+    final extra = await _supplementalReleases(repo, listed.map((r) => r.tagName).toSet());
+    for (final raw in extra) {
+      final release = GitHubRelease.fromJson(raw);
+      byId[release.id] = release;
+    }
+    return List<GitHubRelease>.unmodifiable(byId.values);
   }
 
   Future<void> deleteReleaseAsset({
@@ -276,72 +466,92 @@ class ArtifactService {
     required String repositoryFullName,
     required RepositoryWorkflowRun run,
   }) async {
-    final assets = await listReleaseAssets(repositoryFullName);
-    final apkAssets = assets.where((asset) => asset.isApk).toList(growable: false);
-    if (apkAssets.isEmpty || run.headSha.trim().isEmpty) {
-      return const <ReleaseAsset>[];
-    }
-
-    final normalizedSha = run.headSha.trim().toLowerCase();
-    final matches = <ReleaseAsset>[];
+    rememberSuccessfulBuild(repositoryFullName, run);
+    final sha = run.headSha.trim().toLowerCase();
+    if (sha.isEmpty) return const [];
     final resolvedTags = <String, String?>{};
-    final version = run.detectedVersion?.trim().toLowerCase();
+    final matches = <int, ReleaseAsset>{};
+    final version = _normalizedVersionToken(run.detectedVersion ?? '');
+    Object? lookupError;
 
-    for (final asset in apkAssets) {
-      final target = asset.targetCommitish.trim().toLowerCase();
-      if (target == normalizedSha) {
-        matches.add(asset);
-        continue;
-      }
-
-      // Releases antigas podem ter sido criadas usando a branch como
-      // target_commitish. Nesses casos só resolvemos a tag quando há um forte
-      // indício de mesma versão, evitando apagar APKs de outra build.
-      if (version == null || !_releaseMentionsVersion(asset, version)) {
-        continue;
-      }
-
-      final tag = asset.tagName.trim();
-      if (tag.isEmpty) continue;
-      String? tagSha = resolvedTags[tag];
-      if (!resolvedTags.containsKey(tag)) {
-        try {
-          final response = await _client.get<Map<String, dynamic>>(
-            '/repos/$repositoryFullName/commits/${Uri.encodeComponent(tag)}',
-          );
-          tagSha = response.data?['sha'] as String?;
-        } catch (_) {
-          tagSha = null;
+    Future<void> matchAssets(Iterable<ReleaseAsset> assets) async {
+      for (final asset in assets.where((a) => a.isApk)) {
+        final target = asset.targetCommitish.trim().toLowerCase();
+        if (target == sha) {
+          matches[asset.id] = asset;
+          continue;
         }
-        resolvedTags[tag] = tagSha;
-      }
-      if (tagSha?.trim().toLowerCase() == normalizedSha) {
-        matches.add(asset);
+        if (version == null || !_releaseMentionsVersion(asset, version)) continue;
+        final tag = asset.tagName.trim();
+        if (tag.isEmpty) continue;
+        if (!resolvedTags.containsKey(tag)) {
+          try {
+            final response = await _client.get<Map<String, dynamic>>(
+              '/repos/$repositoryFullName/commits/${Uri.encodeComponent(tag)}',
+            );
+            final actual = response.data?['sha'];
+            if (actual is! String || actual.trim().isEmpty) {
+              throw const FormatException('Commit da tag não identificado.');
+            }
+            resolvedTags[tag] = actual.trim().toLowerCase();
+          } on AppException catch (error) {
+            if (error.httpStatus != 404) lookupError = error;
+            resolvedTags[tag] = null;
+          } catch (error) {
+            lookupError = error;
+            resolvedTags[tag] = null;
+          }
+        }
+        if (resolvedTags[tag] == sha) matches[asset.id] = asset;
       }
     }
 
-    return List<ReleaseAsset>.unmodifiable(matches);
+    final candidates = _versionTags(run.detectedVersion);
+    // Consulta direta antes da coleção. Pequena nova tentativa apenas para
+    // versões conhecidas e builds bem-sucedidas sem APK encontrado.
+    Future<void> lookupTags() async {
+      for (final tag in candidates) {
+        try {
+          final release = await _releaseByTag(repositoryFullName, tag);
+          if (release != null) {
+            await matchAssets(_assetsFromRelease(release));
+            if (matches.isNotEmpty) return;
+          }
+        } catch (error) { lookupError = error; }
+      }
+    }
+    await lookupTags();
+    if (matches.isNotEmpty) return List<ReleaseAsset>.unmodifiable(matches.values);
+    try {
+      await matchAssets(await listReleaseAssets(repositoryFullName));
+    } catch (error) { lookupError = error; }
+    if (matches.isEmpty && candidates.isNotEmpty && run.conclusion == 'success' &&
+        lookupError == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      resolvedTags.clear();
+      await lookupTags();
+    }
+    if (matches.isEmpty && lookupError != null) throw lookupError!;
+    return List<ReleaseAsset>.unmodifiable(matches.values);
+  }
+
+  static List<String> _versionTags(String? value) {
+    final version = _normalizedVersionToken(value ?? '');
+    return version == null ? const [] : ['v$version', version];
   }
 
   static bool _releaseMentionsVersion(ReleaseAsset asset, String version) {
-    final normalizedVersion = _normalizedVersionToken(version);
-    if (normalizedVersion == null) return false;
     return <String>[asset.tagName, asset.name, asset.releaseName]
-        .map(_normalizedVersionToken)
-        .whereType<String>()
-        .any((value) => value == normalizedVersion);
+        .map(_normalizedVersionToken).whereType<String>()
+        .any((value) => value == version);
   }
 
   static String? _normalizedVersionToken(String value) {
     final match = RegExp(
-      r'v?(\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)',
+      r'v?(\d+\.\d+\.\d+(?:-(?:alpha|beta|preview|pre|rc|dev)(?:[.-]\d+)*|-(?!source(?:\b|$))[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)?)(?:\+[A-Za-z0-9.-]+)?',
       caseSensitive: false,
     ).firstMatch(value.trim());
-    final token = match?.group(1)?.trim().toLowerCase();
-    if (token == null || token.isEmpty) return null;
-    // Build metadata não muda a versão funcional da Release, mas evitar
-    // `contains` impede confundir, por exemplo, 2.0.7 com 2.0.70.
-    return token.split('+').first;
+    return match?.group(1)?.toLowerCase();
   }
 
   Future<ReleasePublishResult> publishArtifactAsRelease({
@@ -507,6 +717,7 @@ class ArtifactService {
     String repositoryFullName, {
     List<ActionArtifact>? artifactsSnapshot,
     List<ReleaseAsset>? releaseAssetsSnapshot,
+    void Function(String stage)? onProgress,
   }) async {
     final warnings = <String>[];
     var artifactsDeleted = 0;
@@ -532,6 +743,7 @@ class ArtifactService {
               : item.id != keep.id,
         )) {
           try {
+            onProgress?.call('Excluindo artifact ${artifact.name}');
             await deleteArtifact(
               repositoryFullName: repositoryFullName,
               artifactId: artifact.id,
@@ -565,6 +777,7 @@ class ArtifactService {
           (item) => !keepIds.contains(item.id),
         )) {
           try {
+            onProgress?.call('Excluindo APK ${asset.name}');
             await deleteReleaseAsset(
               repositoryFullName: repositoryFullName,
               assetId: asset.id,
@@ -597,7 +810,10 @@ class ArtifactService {
   }
 
   static String _cleanupMessage(Object error) {
-    if (error is AppException) return error.message;
+    if (error is AppException) {
+      return [error.message, if (error.httpStatus != null) 'HTTP ${error.httpStatus}',
+        if (error.apiMessage?.isNotEmpty == true) error.apiMessage!].join(' • ');
+    }
     final value = error.toString().trim();
     return value.isEmpty ? 'falha não identificada' : value;
   }

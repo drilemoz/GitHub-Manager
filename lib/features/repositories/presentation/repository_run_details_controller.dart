@@ -49,6 +49,12 @@ mixin _RunDetailsStateController on ConsumerState<_RunDetailsSheet> {
       }
       final jobsFuture = _loadJobs();
       if (mounted) {
+        if (latest?.conclusion == 'success' && _run.conclusion != 'success') {
+          ref.read(artifactServiceProvider).rememberSuccessfulBuild(widget.repositoryFullName, latest!);
+          ref.invalidate(repositoryReleaseAssetsProvider(widget.repositoryFullName));
+          ref.invalidate(repositoryArtifactsProvider(widget.repositoryFullName));
+          ref.invalidate(repositoryRemoteApkProvider(widget.repositoryFullName));
+        }
         setState(() {
           if (latest != null) {
             _run = latest;
@@ -248,7 +254,7 @@ mixin _RunDetailsStateController on ConsumerState<_RunDetailsSheet> {
         final openAll = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Nenhum APK vinculado a esta execução'),
+            title: Text(failedSources > 0 ? 'Consulta de APKs incompleta' : 'Nenhum APK vinculado a esta execução'),
             content: Text(
               failedSources == 2
                   ? 'Falha ao consultar artifacts e Releases. Verifique conexão, permissões e tente novamente.'

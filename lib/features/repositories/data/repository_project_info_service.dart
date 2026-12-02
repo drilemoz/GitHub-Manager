@@ -4,6 +4,7 @@ import 'package:github_manager/features/repositories/data/android_project_name_r
 
 import 'package:github_manager/core/errors/app_exception.dart';
 import 'package:github_manager/core/utils/gradle_version_reader.dart';
+import 'package:github_manager/core/utils/gradle_application_id_reader.dart';
 import 'package:github_manager/core/network/github_api_client.dart';
 import 'package:github_manager/features/repositories/domain/github_repository.dart';
 import 'package:github_manager/features/repositories/domain/repository_project_info.dart';
@@ -54,6 +55,7 @@ class RepositoryProjectInfoService {
       String? version;
       String? versionSource;
       String? nameSource;
+      String? applicationId;
 
       final metadataFile = const [
         'github-manager.json',
@@ -83,6 +85,10 @@ class RepositoryProjectInfoService {
                   map['name'];
               final candidateVersion = _versionFromJsonMap(map);
               final android = map['android'];
+              applicationId = GradleApplicationIdReader.validate(
+                android is Map ? android['applicationId'] : null,
+              ) ?? GradleApplicationIdReader.validate(map['applicationId'])
+                ?? GradleApplicationIdReader.validate(map['application_id']);
               if (candidateName is String && candidateName.trim().isNotEmpty) {
                 projectName = candidateName.trim();
                 nameSource = metadataPath;
@@ -203,26 +209,28 @@ class RepositoryProjectInfoService {
         }
       }
 
-      if (version == null) {
-        final gradleCandidates = <String>[
-          if (names.containsKey('app')) ...const [
-            'app/build.gradle.kts',
-            'app/build.gradle',
-          ],
-          if (names.containsKey('android')) ...const [
-            'android/app/build.gradle.kts',
-            'android/app/build.gradle',
-          ],
-        ];
-        for (final gradlePath in gradleCandidates) {
-          final raw = await readPath(gradlePath);
-          if (raw == null) continue;
+      // Read the module even if metadata/pubspec already supplied the version.
+      // A literal Gradle applicationId takes precedence over JSON metadata.
+      final gradleCandidates = <String>[
+        if (names.containsKey('android')) ...const [
+          'android/app/build.gradle.kts',
+          'android/app/build.gradle',
+        ],
+        if (names.containsKey('app')) ...const [
+          'app/build.gradle.kts',
+          'app/build.gradle',
+        ],
+      ];
+      for (final gradlePath in gradleCandidates) {
+        final raw = await readPath(gradlePath);
+        if (raw == null) continue;
+        applicationId = GradleApplicationIdReader.read(raw) ?? applicationId;
+        if (version == null) {
           version = GradleVersionReader.read(raw);
-          if (version?.isNotEmpty == true) {
-            versionSource = gradlePath;
-            break;
-          }
+          if (version != null) versionSource = gradlePath;
         }
+        // Do not mistake a different module for the main application.
+        break;
       }
 
       final rootNames = names.keys.toSet();
@@ -265,6 +273,7 @@ class RepositoryProjectInfoService {
         version: version,
         versionSource: versionSource,
         nameSource: nameSource,
+        applicationId: applicationId,
         technologies: technologies,
       );
     } on AppException catch (error) {

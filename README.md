@@ -1,4 +1,7 @@
-# GitHub Manager 2.0.159
+# GitHub Manager 2.0.162
+
+> Versão 2.0.162+200176: recuperação de Releases ausentes na listagem e busca de APKs por tag e commit. Consulte docs/RELEASE_2.0.162.md.
+
 
 > Versão 2.0.159+200173: sincronização seletiva dos workflows, prévia de remoções e proteção na fila. Consulte docs/RELEASE_2.0.159.md.
 

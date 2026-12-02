@@ -20,6 +20,7 @@ import 'package:github_manager/features/repositories/domain/repository_git_model
 import 'package:github_manager/features/repositories/presentation/repository_branch_selector.dart';
 import 'package:github_manager/features/repositories/presentation/repository_detail_screen.dart' show RepositoryProjectSendFlow;
 import 'package:github_manager/features/repositories/presentation/repository_providers.dart';
+import 'package:github_manager/features/repositories/presentation/repository_apk_status_provider.dart';
 import 'package:github_manager/features/uploads/presentation/upload_center_button.dart';
 import 'package:go_router/go_router.dart';
 

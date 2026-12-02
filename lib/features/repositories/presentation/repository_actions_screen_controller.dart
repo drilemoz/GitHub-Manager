@@ -39,6 +39,7 @@ mixin _RepositoryActionsStateController on ConsumerState<RepositoryActionsScreen
           workflow: _selectedWorkflow,
           branch: _branch,
         );
+    _observeSuccessfulRuns(data.allRuns, _currentData?.allRuns);
     _hasRunning = data.allRuns.any((run) => run.isRunning);
     _currentData = data;
     _lastUpdatedAt = DateTime.now();
@@ -174,6 +175,7 @@ mixin _RepositoryActionsStateController on ConsumerState<RepositoryActionsScreen
         fallbackRunsReceived: oldDiagnostic.fallbackRunsReceived,
       ),
     );
+    _observeSuccessfulRuns(allRuns, current.allRuns);
     _hasRunning = allRuns.any((run) => run.isRunning);
     final availableIds = allRuns.map((run) => run.id).toSet();
     _selectedRunIds.removeWhere((id) => !availableIds.contains(id));
@@ -181,6 +183,22 @@ mixin _RepositoryActionsStateController on ConsumerState<RepositoryActionsScreen
     _currentData = data;
     _lastUpdatedAt = DateTime.now();
     return data;
+  }
+
+  void _observeSuccessfulRuns(List<RepositoryWorkflowRun> runs,
+      List<RepositoryWorkflowRun>? previous) {
+    if (!mounted) return;
+    final old = {for (final run in previous ?? const <RepositoryWorkflowRun>[]) run.id: run};
+    final successful = runs.where((run) => run.conclusion == 'success').take(5).toList();
+    final service = ref.read(artifactServiceProvider);
+    for (final run in successful.reversed) {
+      service.rememberSuccessfulBuild(widget.repositoryFullName, run);
+    }
+    if (previous != null && successful.any((run) => old[run.id]?.conclusion != 'success')) {
+      ref.invalidate(repositoryArtifactsProvider(widget.repositoryFullName));
+      ref.invalidate(repositoryReleaseAssetsProvider(widget.repositoryFullName));
+      ref.invalidate(repositoryRemoteApkProvider(widget.repositoryFullName));
+    }
   }
 
   void _scheduleAutoRefresh() {

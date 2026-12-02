@@ -98,8 +98,8 @@ final repositoryRemoteApkProvider = FutureProvider.autoDispose
 
   Future<void> loadReleases() async {
     try {
-      releases = await service.listReleaseAssets(fullName)
-          .timeout(const Duration(seconds: 16));
+      releases = await service.discoverReleaseAssets(fullName)
+          .timeout(const Duration(seconds: 25));
     } catch (error) {
       releaseError = error;
     }

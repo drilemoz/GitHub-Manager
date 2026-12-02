@@ -38,6 +38,14 @@ void main() {
     expect(summary.projectName, 'Nome Oficial');
     expect(summary.nameSource, 'app_identity.json');
     expect(summary.version, '1.2.3');
+    expect(summary.applicationId, 'br.com.cameradacasa');
+  });
+
+  test('resumo usa metadados explícitos se applicationId é dinâmico', () async {
+    final summary = await RepositoryProjectInfoService(
+      _ProjectInfoClient(withMetadata: true, dynamicId: true),
+    ).loadSummary(_repo);
+    expect(summary.applicationId, 'com.antigo.app');
   });
 
   test('Web: reconhece portfólio estático por README/index e tecnologias', () async {
@@ -47,6 +55,7 @@ void main() {
     final summary = await service.loadSummary(_webRepo);
     expect(summary.projectName, 'Adriedson Lemos | Portfólio pessoal');
     expect(summary.nameSource, 'README.md / index.html');
+    expect(summary.applicationId, isNull);
 
     final full = await service.load(_webRepo);
     expect(full.projectName, 'Adriedson Lemos | Portfólio pessoal');
@@ -63,6 +72,7 @@ void main() {
     expect(summary.projectName, 'Câmera da Casa');
     expect(summary.nameSource, 'AndroidManifest.xml / strings.xml');
     expect(summary.version, '1.2.3');
+    expect(summary.applicationId, 'br.com.cameradacasa');
     expect(summary.metadataIssue, isNull);
     final full = await service.load(_repo);
     expect(full.projectName, 'Câmera da Casa');
@@ -102,10 +112,12 @@ const _webRepo = GitHubRepository(
 class _ProjectInfoClient extends GitHubApiClient {
   _ProjectInfoClient({
     this.withMetadata = false,
+    this.dynamicId = false,
     this.repositoryFullName = 'owner/Camera-Kotlin',
   }) : super(SecureStorageService());
 
   final bool withMetadata;
+  final bool dynamicId;
   final String repositoryFullName;
 
   @override
@@ -163,12 +175,15 @@ class _ProjectInfoClient extends GitHubApiClient {
       result = <String, dynamic>{
         'encoding': 'base64',
         'content': base64.encode(
-          utf8.encode('{"displayName":"Nome Oficial","version":"1.2.3"}'),
+          utf8.encode('{"displayName":"Nome Oficial","version":"1.2.3","android":{"applicationId":"com.antigo.app"}}'),
         ),
       };
     } else if (path.startsWith('/repos/owner/Camera-Kotlin/contents/')) {
       final filename = path.substring('/repos/owner/Camera-Kotlin/contents/'.length);
-      final contents = androidFiles[filename];
+      var contents = androidFiles[filename];
+      if (dynamicId && filename == 'app/build.gradle.kts') {
+        contents = contents?.replaceFirst('applicationId = "br.com.cameradacasa"', 'applicationId = officialApplicationId');
+      }
       if (contents == null) throw StateError('Arquivo ausente: $filename');
       result = {
         'encoding': 'base64',

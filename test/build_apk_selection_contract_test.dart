@@ -35,7 +35,7 @@ void main() {
     ).readAsStringSync();
     expect(actions, contains('repositoryApkStatusProvider(repository).future'));
     expect(actions, contains('final latest = apkStatus.latest;'));
-    expect(statusProvider, contains('service.listReleaseAssets(fullName)'));
+    expect(statusProvider, contains('service.discoverReleaseAssets(fullName)'));
     expect(statusProvider, contains('service.listArtifacts(fullName)'));
     expect(statusProvider, contains('Future.wait<void>([loadReleases(), loadArtifacts()])'));
     expect(statusProvider, contains('LatestApkShortcut.resolve('));

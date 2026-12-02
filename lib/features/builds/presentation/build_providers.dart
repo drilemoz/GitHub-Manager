@@ -35,7 +35,7 @@ final buildCleanupServiceProvider = Provider<BuildCleanupService>(
 final repositoryReleaseAssetsProvider =
     FutureProvider.autoDispose.family<List<ReleaseAsset>, String>(
   (ref, repositoryFullName) =>
-      ref.watch(artifactServiceProvider).listReleaseAssets(repositoryFullName),
+      ref.watch(artifactServiceProvider).discoverReleaseAssets(repositoryFullName),
 );
 
 final globalBuildsServiceProvider = Provider<GlobalBuildsService>(

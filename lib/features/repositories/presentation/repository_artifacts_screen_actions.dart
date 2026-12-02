@@ -33,7 +33,7 @@ mixin _RepositoryArtifactsScreenActions on ConsumerState<RepositoryArtifactsScre
     try {
       return await ref
           .read(artifactServiceProvider)
-          .listReleaseAssets(widget.repositoryFullName);
+          .discoverReleaseAssets(widget.repositoryFullName);
     } catch (_) {
       if (widget.readOnly) return const <ReleaseAsset>[];
       rethrow;
@@ -95,6 +95,9 @@ mixin _RepositoryArtifactsScreenActions on ConsumerState<RepositoryArtifactsScre
           _listFilter = _ArtifactListFilter.all;
         });
         return;
+      case _ArtifactsMenuAction.manageReleases:
+        _openReleaseCleanup();
+        return;
       case _ArtifactsMenuAction.deleteOlder:
         _deleteOlderApks();
         return;
@@ -103,9 +106,21 @@ mixin _RepositoryArtifactsScreenActions on ConsumerState<RepositoryArtifactsScre
         return;
     }
   }
+  Future<void> _openReleaseCleanup() async {
+    if (widget.readOnly) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => RepositoryReleaseCleanupScreen(repositoryFullName: widget.repositoryFullName),
+    ));
+    if (!mounted) return;
+    try { await _refresh(); } catch (_) {
+      // As duas FutureBuilders exibem os erros de consulta.
+    }
+  }
+
   Future<void> _refresh() async {
     ref.invalidate(repositoryArtifactsProvider(widget.repositoryFullName));
     ref.invalidate(repositoryReleaseAssetsProvider(widget.repositoryFullName));
+    ref.invalidate(repositoryRemoteApkProvider(widget.repositoryFullName));
     final future = _load();
     final releases = _loadReleases();
     setState(() {
@@ -651,52 +666,19 @@ mixin _RepositoryArtifactsScreenActions on ConsumerState<RepositoryArtifactsScre
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      // Usa exatamente os itens que estão visíveis na tela. Assim a limpeza
-      // não depende de uma segunda listagem que pode chegar vazia/atrasada
-      // enquanto o usuário está vendo APKs antigos no card.
-      final visibleArtifacts = await _future;
-      final visibleReleaseAssets = await _releaseFuture;
-      final result = await ref
-          .read(artifactServiceProvider)
-          .deleteOlderApkOutputs(
-            widget.repositoryFullName,
-            artifactsSnapshot: visibleArtifacts,
-            releaseAssetsSnapshot: visibleReleaseAssets,
-          );
-      await _refresh();
-      if (!mounted) return;
-      final details = <String>[
-        if (result.artifactsDeleted > 0)
-          '${result.artifactsDeleted} artifact(s)',
-        if (result.releaseAssetsDeleted > 0)
-          '${result.releaseAssetsDeleted} APK(s) de Release',
-      ].join(' • ');
-      if (result.totalDeleted == 0 && !result.hasWarnings) {
-        showCenteredNotice(
-          context,
-          'Não havia APKs anteriores para excluir.',
-        );
-      } else if (result.hasWarnings) {
-        showCenteredNotice(
-          context,
-          result.totalDeleted == 0
-              ? 'A limpeza não pôde ser concluída. Para APKs de Release, confirme Contents: write no token e tente novamente.'
-              : '$details excluído(s). Alguns itens não puderam ser removidos; APKs de Release exigem Contents: write no token.',
-          kind: CenteredNoticeKind.error,
-        );
-      } else {
-        showCenteredNotice(
-          context,
-          '$details excluído(s) permanentemente.',
-          kind: CenteredNoticeKind.success,
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        showCenteredNotice(context, _message(error));
-      }
-    }
+    final service = ref.read(artifactServiceProvider);
+    // Reconsultar antes da limpeza, sem reutilizar a lista antiga da tela.
+    final artifactsFuture = _load();
+    final releasesFuture = _loadReleases();
+    await showDialog<void>(
+      context: context, barrierDismissible: false,
+      builder: (_) => OlderApkCleanupDialog(
+        service: service, repositoryFullName: widget.repositoryFullName,
+        artifactsFuture: artifactsFuture, releasesFuture: releasesFuture,
+      ),
+    );
+    if (!mounted) return;
+    try { await _refresh(); } catch (_) {}
   }
 
   void _toggleSelection(ActionArtifact artifact) {
@@ -812,6 +794,6 @@ mixin _RepositoryArtifactsScreenActions on ConsumerState<RepositoryArtifactsScre
   }
 
   String _message(Object error) => error is AppException
-      ? error.message
-      : 'Não foi possível carregar os artifacts.';
+      ? '${error.message}${error.httpStatus == null ? '' : ' (HTTP ${error.httpStatus})'}'
+      : 'Não foi possível consultar APKs e Releases: $error';
 }

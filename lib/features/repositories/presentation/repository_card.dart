@@ -42,6 +42,8 @@ class RepositoryCard extends ConsumerWidget {
       orElse: () => null,
     );
 
+    final applicationId = info?.asData?.value.applicationId;
+
     final inheritedShape = Theme.of(context).cardTheme.shape;
     final inheritedSide = inheritedShape is RoundedRectangleBorder
         ? inheritedShape.side
@@ -142,6 +144,29 @@ class RepositoryCard extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (applicationId != null) ...[
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.android, size: 15, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Pacote Android: $applicationId',
+                        child: Text(
+                          applicationId,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (showDescription && description.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(

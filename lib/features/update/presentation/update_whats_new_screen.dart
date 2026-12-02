@@ -4,7 +4,7 @@ import 'package:github_manager/core/al_sistemas_core/core_ui.dart';
 import 'package:github_manager/core/platform/platform_actions.dart';
 
 class UpdateWhatsNewScreen extends StatelessWidget {
-  static const releaseNotesVersion = '2.0.159';
+  static const releaseNotesVersion = '2.0.162';
 
   const UpdateWhatsNewScreen({
     required this.versionLabel,
@@ -73,8 +73,8 @@ class UpdateWhatsNewScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     const _UpdateItem(
                       icon: Icons.check_circle_outline,
-                      title: 'Sincronização de workflows',
-                      description: 'Confira os workflows obsoletos e escolha removê-los ou preservá-los durante o envio do ZIP.',
+                      title: 'Localização de APKs publicados',
+                      description: 'Busca direta pela tag, recuperação de Releases ausentes e atualização da lista de APKs.',
                     ),
                     FutureBuilder<String?>(
                       future: AlSistemasCore.instance.releaseNotes(versionLabel.split('+').first),

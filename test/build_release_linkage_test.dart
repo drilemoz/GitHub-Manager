@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:github_manager/core/errors/app_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:github_manager/core/network/github_api_client.dart';
 import 'package:github_manager/core/security/secure_storage_service.dart';
@@ -87,6 +88,9 @@ class _CommitClient extends GitHubApiClient {
     Map<String, dynamic>? queryParameters,
     CancelToken? cancelToken,
   }) async {
+    if (path.contains('/releases/tags/')) {
+      throw const GitHubNotFoundException(httpStatus: 404);
+    }
     commitLookups++;
     return Response<T>(
       requestOptions: RequestOptions(path: path),
