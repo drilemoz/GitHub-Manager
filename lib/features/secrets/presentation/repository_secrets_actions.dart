@@ -179,11 +179,42 @@ mixin _RepositorySecretsActions on ConsumerState<RepositorySecretsScreen> {
 
   Future<void> _importFile() async {
     try {
+      final filteredFolder = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Importar Secrets'),
+          content: AdaptiveDialogBody(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Formatos: .env e variantes, TXT, JSON e XML.'),
+                ListTile(
+                  leading: const Icon(Icons.folder_open_outlined),
+                  title: const Text('Escolher pasta'),
+                  subtitle: const Text('Lista somente arquivos compatíveis, incluindo .env ocultos.'),
+                  onTap: () => Navigator.pop(dialogContext, true),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.insert_drive_file_outlined),
+                  title: const Text('Downloads e recentes'),
+                  subtitle: const Text('Seletor do Android, filtrado por tipo de arquivo.'),
+                  onTap: () => Navigator.pop(dialogContext, false),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      );
+      if (filteredFolder == null || !mounted) return;
       final service = ref.read(repositorySecretsServiceProvider);
-      final file = await service.pickImportFile();
-      if (file == null || !mounted) return;
-      final values = await service.parseImportFile(file);
-      if (!mounted) return;
+      final values = await service.pickImportFile(filteredFolder: filteredFolder);
+      if (values == null || !mounted) return;
       if (values.isEmpty) {
         throw const FormatException('O arquivo não contém Secrets reconhecíveis.');
       }

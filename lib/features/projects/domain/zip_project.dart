@@ -19,6 +19,7 @@ class ZipProjectPreview {
     this.hasWorkflowFiles = false,
     this.sha256,
     this.managedSnapshot = false,
+    this.approvedWorkflowDeletions = const <String>[],
   });
 
   final String path;
@@ -42,6 +43,8 @@ class ZipProjectPreview {
   final String? sha256;
   /// True only for private selection copies created by LocalProjectService.
   final bool managedSnapshot;
+  /// Exact workflow paths approved for removal in this upload.
+  final List<String> approvedWorkflowDeletions;
 
   String get identityLabel =>
       projectName?.trim().isNotEmpty == true
@@ -160,12 +163,22 @@ class ProjectSyncPreview {
     required this.modifiedPaths,
     required this.deletedPaths,
     required this.unchangedCount,
+    this.workflowDeletionCandidates = const <String>[],
   });
 
   final List<String> createdPaths;
   final List<String> modifiedPaths;
   final List<String> deletedPaths;
   final int unchangedCount;
+  final List<String> workflowDeletionCandidates;
+
+  ProjectSyncPreview preservingWorkflows() => ProjectSyncPreview(
+        createdPaths: createdPaths,
+        modifiedPaths: modifiedPaths,
+        deletedPaths: deletedPaths.where((path) => !workflowDeletionCandidates.contains(path)).toList(growable: false),
+        unchangedCount: unchangedCount + workflowDeletionCandidates.length,
+        workflowDeletionCandidates: workflowDeletionCandidates,
+      );
 
   int get createdCount => createdPaths.length;
   int get modifiedCount => modifiedPaths.length;

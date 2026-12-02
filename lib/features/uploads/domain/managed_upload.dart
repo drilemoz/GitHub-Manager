@@ -46,6 +46,7 @@ class ManagedUpload {
     this.version,
     this.versionCode,
     this.archiveSha256,
+    this.approvedWorkflowDeletions = const <String>[],
     this.buildPolicy = ManagedUploadBuildPolicy.automatic,
     this.phase = 'Aguardando envio',
     this.current = 0,
@@ -109,6 +110,7 @@ class ManagedUpload {
   final String? version;
   final int? versionCode;
   final String? archiveSha256;
+  final List<String> approvedWorkflowDeletions;
   ManagedUploadBuildPolicy buildPolicy;
   ManagedUploadStatus status;
   final DateTime createdAt;

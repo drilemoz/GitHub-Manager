@@ -14,7 +14,7 @@ void main() {
     expect(theme, isNot(contains('BorderRadius.circular(22)')));
   });
 
-  test('novidades automáticas usam rota opaca fora do MaterialApp.builder', () {
+  test('novidades automáticas usam diálogo protegido fora do MaterialApp.builder', () {
     final coordinator = File(
       'lib/features/update/application/startup_update_coordinator.dart',
     ).readAsStringSync();
@@ -24,9 +24,9 @@ void main() {
     expect(app, isNot(contains('StartupUpdateGate')));
     expect(app, isNot(contains('startup_update_gate.dart')));
     expect(coordinator, contains("'app.whats_new.last_seen_version'"));
-    expect(coordinator, contains('MaterialPageRoute<bool>'));
-    expect(coordinator, contains("RouteSettings(name: 'startup-whats-new')"));
-    expect(coordinator, contains('requireConfirmation: true'));
+    expect(coordinator, contains('showInstitutionalStartup'));
+    expect(coordinator, contains('canPresentAutomatically'));
+    expect(coordinator, contains('CoreNavigationObserver.instance.isPage'));
     expect(coordinator, contains('await WidgetsBinding.instance.endOfFrame'));
     expect(coordinator, contains('AppLifecycleState.resumed'));
     expect(main, contains('StartupUpdateCoordinator.instance.start()'));
@@ -52,20 +52,16 @@ void main() {
     expect(activity, contains('"flutterUiDisplayed" to flutterUiDisplayed'));
   });
 
-  test('novidades só marcam versão após Continuar e registram os marcos', () {
+  test('novidades marcam versão após fechar diálogo e preservam verificação de startup', () {
     final coordinator = File(
       'lib/features/update/application/startup_update_coordinator.dart',
     ).readAsStringSync();
 
     expect(coordinator, contains('.readJson(_lastSeenVersionKey)'));
     expect(coordinator, contains('.putJson(_lastSeenVersionKey, version)'));
-    expect(coordinator, contains('final confirmed = await routeResult'));
-    expect(coordinator, contains('if (confirmed == true)'));
+    expect(coordinator, contains('final presented = await showInstitutionalStartup'));
+    expect(coordinator, contains('if (!presented)'));
     expect(coordinator, contains("source: 'startup.whats_new_check_started'"));
-    expect(coordinator, contains("source: 'startup.whats_new_needed'"));
-    expect(coordinator, contains("source: 'startup.whats_new_route_opened'"));
-    expect(coordinator, contains("source: 'startup.whats_new_first_frame'"));
-    expect(coordinator, contains("source: 'startup.whats_new_continue'"));
   });
 
   test('tela de novidades possui confirmação explícita e mudanças atuais', () {

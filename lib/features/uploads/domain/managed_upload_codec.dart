@@ -14,6 +14,7 @@ class _ManagedUploadCodec {
         'projectType': item.projectType,
         'archiveBytes': item.archiveBytes,
         'archiveSha256': item.archiveSha256,
+        'approvedWorkflowDeletions': item.approvedWorkflowDeletions,
         'uncompressedBytes': item.uncompressedBytes,
         'fileCount': item.fileCount,
         'folderCount': item.folderCount,
@@ -74,6 +75,8 @@ class _ManagedUploadCodec {
       projectType: json['projectType']?.toString() ?? 'Projeto',
       archiveBytes: (json['archiveBytes'] as num?)?.toInt() ?? 0,
       archiveSha256: json['archiveSha256']?.toString(),
+      approvedWorkflowDeletions: (json['approvedWorkflowDeletions'] as List?)
+          ?.whereType<String>().toList(growable: false) ?? const <String>[],
       uncompressedBytes: (json['uncompressedBytes'] as num?)?.toInt() ?? 0,
       fileCount: (json['fileCount'] as num?)?.toInt() ?? 0,
       folderCount: (json['folderCount'] as num?)?.toInt() ?? 0,

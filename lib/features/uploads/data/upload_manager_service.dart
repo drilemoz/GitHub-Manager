@@ -167,6 +167,7 @@ class UploadManagerService {
     required String repositoryFullName,
     required String branch,
     ManagedUploadBuildPolicy buildPolicy = ManagedUploadBuildPolicy.automatic,
+    List<String> approvedWorkflowDeletions = const <String>[],
   }) {
     if (_requireZipFingerprint && (project.sha256 == null || project.sha256!.isEmpty)) {
       throw const InvalidZipException(
@@ -197,6 +198,7 @@ class UploadManagerService {
       projectType: project.projectType,
       archiveBytes: project.archiveBytes,
       archiveSha256: project.sha256,
+      approvedWorkflowDeletions: List.unmodifiable(approvedWorkflowDeletions),
       uncompressedBytes: project.uncompressedBytes,
       fileCount: project.fileCount,
       folderCount: project.folderCount,

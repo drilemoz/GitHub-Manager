@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:github_manager/app/router/app_router.dart';
+import 'package:github_manager/core/al_sistemas_core/core_service.dart';
 import 'package:github_manager/core/platform/platform_actions.dart';
 import 'package:github_manager/core/providers/core_providers.dart';
 import 'package:github_manager/core/telemetry/app_telemetry_service.dart';
@@ -11,6 +12,7 @@ import 'package:github_manager/features/downloads/data/download_manager_service.
 import 'package:github_manager/features/downloads/domain/managed_download.dart';
 import 'package:github_manager/features/downloads/presentation/download_providers.dart';
 import 'package:github_manager/features/update/application/self_update_service.dart';
+import 'package:github_manager/features/update/application/startup_update_coordinator.dart';
 
 class SelfUpdateCoordinator {
   static bool _busy = false;
@@ -45,7 +47,8 @@ class SelfUpdateCoordinator {
       } else {
         final release = await future;
         if (release != null && context.mounted &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+            await StartupUpdateCoordinator.canPresentAutomatically(context) && context.mounted) {
           await showDialog<void>(context: context, builder: (_) => _SelfUpdateDialog(
             future: Future.value(release), manager: manager));
         }
@@ -73,7 +76,9 @@ class _SelfUpdateDialogState extends State<_SelfUpdateDialog> {
   bool _installing = false;
   String? _notice;
 
-  void _download(SelfUpdateRelease release) {
+  Future<void> _download(SelfUpdateRelease release) async {
+    try { await AlSistemasCore.instance.saveRelease(release.version, release.notes); } catch (_) { /* offline fallback */ }
+    if (!mounted || _item?.isActive == true) return;
     _subscription?.cancel();
     final existing = widget.manager.items.where((item) =>
       item.repositoryFullName == selfUpdateRepository &&

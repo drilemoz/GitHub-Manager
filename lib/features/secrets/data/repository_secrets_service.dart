@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:github_manager/core/errors/app_exception.dart';
 import 'package:github_manager/core/network/github_api_client.dart';
 import 'package:github_manager/features/secrets/domain/repository_secret.dart';
@@ -243,11 +243,28 @@ class RepositorySecretsService {
     return SecretDeletionResult(items: results);
   }
 
-  // O seletor Android pode ocultar `.env` (arquivo sem nome-base) quando
-  // usa filtros por extensão. Abrimos o SAF sem filtro e validamos localmente.
-  Future<PlatformFile?> pickImportFile() => FilePicker.pickFile(
-        type: FileType.any,
+  static const _pickerChannel = MethodChannel('br.com.githubmanager.app/platform');
+
+  /// A pasta SAF tem filtro por nome; o seletor de documentos usa MIME.
+  /// O conteúdo é lido com limite no Android, sem cópia persistente.
+  Future<Map<String, String>?> pickImportFile({required bool filteredFolder}) async {
+    final Map<String, Object?>? file;
+    try {
+      file = await _pickerChannel.invokeMapMethod<String, Object?>(
+        'pickSecretsFile',
+        {'filteredFolder': filteredFolder},
       );
+    } on PlatformException catch (error) {
+      throw FormatException(error.message ?? 'Não foi possível selecionar o arquivo.');
+    }
+    if (file == null) return null;
+    final name = file['name'];
+    final bytes = file['bytes'];
+    if (name is! String || bytes is! Uint8List) {
+      throw const FormatException('Não foi possível ler o arquivo selecionado.');
+    }
+    return parseImportBytes(name, bytes);
+  }
 
   static bool isSupportedImportFileName(String fileName) {
     final name = fileName.trim().toLowerCase();
@@ -259,27 +276,19 @@ class RepositorySecretsService {
         name.endsWith('.xml');
   }
 
-  Future<Map<String, String>> parseImportFile(PlatformFile file) async {
-    if (!isSupportedImportFileName(file.name)) {
+  static Map<String, String> parseImportBytes(String fileName, Uint8List bytes) {
+    if (!isSupportedImportFileName(fileName)) {
       throw const FormatException(
         'Formato não suportado. Selecione .env, .env.local, .txt, .json ou .xml.',
       );
     }
-    final fileLength = await file.length();
-    if (fileLength > maxImportFileBytes) {
-      throw FormatException(
-        'O arquivo tem ${_formatBytes(fileLength)}. Para evitar consumo excessivo de memória, '
-        'o limite de importação é ${_formatBytes(maxImportFileBytes)}.',
-      );
-    }
-    final bytes = await file.readAsBytes();
     if (bytes.length > maxImportFileBytes) {
       throw const FormatException('O arquivo de Secrets excede o limite seguro de importação.');
     }
     // UTF-8 com BOM aparece em .env exportados por editores Windows.
     final decoded = utf8.decode(bytes, allowMalformed: false);
     final text = decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
-    final lower = file.name.toLowerCase();
+    final lower = fileName.trim().toLowerCase();
     if (lower.endsWith('.json')) return parseJson(text);
     if (lower.endsWith('.xml')) return parseXml(text);
     return parseText(text);

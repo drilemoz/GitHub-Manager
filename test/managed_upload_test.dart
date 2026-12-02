@@ -77,6 +77,7 @@ void main() {
       commonRoot: null,
       status: ManagedUploadStatus.syncing,
       createdAt: DateTime(2026, 8, 27),
+      approvedWorkflowDeletions: const ['.github/workflows/old.yml'],
       uploadedBlobShas: const {
         'assets/a.bin': 'sha-a',
         'assets/b.bin': 'sha-b',
@@ -85,6 +86,10 @@ void main() {
 
     final restored = ManagedUpload.fromJson(item.toJson());
 
+    expect(restored.approvedWorkflowDeletions, item.approvedWorkflowDeletions);
+    expect(restored.toProjectPreview().approvedWorkflowDeletions, item.approvedWorkflowDeletions);
+    final legacy = item.toJson()..remove('approvedWorkflowDeletions');
+    expect(ManagedUpload.fromJson(legacy).approvedWorkflowDeletions, isEmpty);
     expect(restored.uploadedBlobShas, item.uploadedBlobShas);
     restored.uploadedBlobShas.clear();
     expect(restored.uploadedBlobShas, isEmpty);

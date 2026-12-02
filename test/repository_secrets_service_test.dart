@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:github_manager/core/errors/app_exception.dart';
@@ -33,6 +34,25 @@ BASE64_COM_DOIS_PONTOS: QUJDRA==
       expect(RepositorySecretsService.isSupportedImportFileName('release.ENV'), isTrue);
       expect(RepositorySecretsService.isSupportedImportFileName('secrets.txt'), isTrue);
       expect(RepositorySecretsService.isSupportedImportFileName('foto.jpg'), isFalse);
+    });
+
+    test('filtro por nome inclui todos os formatos e exclui outros', () {
+      for (final name in ['.env.production', 'release.env', 'SECRETS.TXT', 'secrets.JSON', 'secrets.XML']) {
+        expect(RepositorySecretsService.isSupportedImportFileName(name), isTrue, reason: name);
+      }
+      for (final name in ['app.apk', 'projeto.zip', 'README.md', 'script.sh', 'foto.png', 'config.yaml']) {
+        expect(RepositorySecretsService.isSupportedImportFileName(name), isFalse, reason: name);
+      }
+    });
+
+    test('importação em memória valida nome, conteúdo e limite', () {
+      Uint8List bytes(String text) => Uint8List.fromList(utf8.encode(text));
+      expect(RepositorySecretsService.parseImportBytes('.env.local', bytes('TOKEN=abc')), {'TOKEN': 'abc'});
+      expect(RepositorySecretsService.parseImportBytes('secrets.JSON', bytes('{"TOKEN":"abc"}')), {'TOKEN': 'abc'});
+      expect(RepositorySecretsService.parseImportBytes('secrets.XML', bytes('<secrets><secret name="TOKEN">abc</secret></secrets>')), {'TOKEN': 'abc'});
+      expect(() => RepositorySecretsService.parseImportBytes('arquivo.zip', bytes('TOKEN=abc')), throwsFormatException);
+      expect(() => RepositorySecretsService.parseImportBytes('secrets.txt', Uint8List(RepositorySecretsService.maxImportFileBytes + 1)), throwsFormatException);
+      expect(() => RepositorySecretsService.parseImportBytes('secrets.txt', Uint8List.fromList([255])), throwsFormatException);
     });
 
     test('aceita UTF-8 BOM, CRLF e export com tabulação', () {

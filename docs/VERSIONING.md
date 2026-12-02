@@ -1,6 +1,18 @@
+# 2.0.159 — Sincronização de workflows
+
+`version: 2.0.159+200173` é a versão canônica. Incremento sobre `2.0.158+200172`. Consulte `docs/RELEASE_2.0.159.md`.
+
+# 2.0.158 — AL Sistemas Core
+
+`version: 2.0.158+200172` é a versão canônica. Incremento sobre `2.0.157+200171`. Consulte `docs/RELEASE_2.0.158.md`.
+
+# 2.0.157 — Importação filtrada de Secrets
+
+`version: 2.0.157+200171`. Consulte `docs/RELEASE_2.0.157.md`.
+
 # 2.0.156 — Identificação de versões Android
 
-`version: 2.0.156+200170` é a versão canônica. Incremento sobre `2.0.155+200169`. Consulte `docs/RELEASE_2.0.156.md`.
+`version: 2.0.156+200170`. Consulte `docs/RELEASE_2.0.156.md`.
 
 # 2.0.155 — Correção da build #143
 

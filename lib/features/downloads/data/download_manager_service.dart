@@ -48,6 +48,7 @@ class DownloadManagerService {
 
   Stream<List<ManagedDownload>> get stream => _controller.stream;
   List<ManagedDownload> get items => List.unmodifiable(_items);
+  Future<void> get ready => _historyReady;
   int get activeCount => _items.where((item) => item.isActive).length;
   bool isStalled(String id) => _stalledIds.contains(id);
 

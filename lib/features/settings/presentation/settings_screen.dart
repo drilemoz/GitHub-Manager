@@ -1,29 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:github_manager/core/widgets/app_main_navigation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:github_manager/app/theme/app_theme_controller.dart';
+import 'package:github_manager/core/al_sistemas_core/core_ui.dart';
 import 'package:github_manager/core/background/build_monitor_service.dart';
-import 'package:github_manager/core/notifications/notification_preferences.dart';
-import 'package:github_manager/core/notifications/app_notification_service.dart';
 import 'package:github_manager/core/errors/app_exception.dart';
-import 'package:github_manager/core/providers/core_providers.dart';
+import 'package:github_manager/core/notifications/app_notification_service.dart';
+import 'package:github_manager/core/notifications/notification_preferences.dart';
 import 'package:github_manager/core/platform/platform_actions.dart';
 import 'package:github_manager/core/platform/system_ui_settings.dart';
+import 'package:github_manager/core/providers/core_providers.dart';
 import 'package:github_manager/core/widgets/adaptive_dialog.dart';
+import 'package:github_manager/core/widgets/app_main_navigation.dart';
 import 'package:github_manager/core/widgets/centered_notice.dart';
 import 'package:github_manager/core/widgets/installed_version_banner.dart';
 import 'package:github_manager/features/auth/presentation/auth_providers.dart';
+import 'package:github_manager/features/downloads/data/download_cleanup_settings.dart';
 import 'package:github_manager/features/home/domain/github_profile.dart';
 import 'package:github_manager/features/home/presentation/github_profile_edit_dialog.dart';
 import 'package:github_manager/features/home/presentation/home_providers.dart';
-import 'package:github_manager/features/repositories/presentation/repository_providers.dart';
-import 'package:github_manager/features/repositories/data/repository_description_settings.dart';
-import 'package:github_manager/features/uploads/data/upload_recovery_settings.dart';
 import 'package:github_manager/features/projects/data/upload_safety_settings.dart';
-import 'package:github_manager/features/downloads/data/download_cleanup_settings.dart';
+import 'package:github_manager/features/repositories/data/repository_description_settings.dart';
+import 'package:github_manager/features/repositories/presentation/repository_providers.dart';
 import 'package:github_manager/features/update/presentation/self_update_dialog.dart';
 import 'package:github_manager/features/update/presentation/update_whats_new_screen.dart';
+import 'package:github_manager/features/uploads/data/upload_recovery_settings.dart';
 import 'package:go_router/go_router.dart';
 
 part 'settings_widgets.dart';
@@ -418,13 +419,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                const ListTile(
-                  leading: Icon(Icons.info_outline_rounded),
-                  title: Text('GitHub Manager'),
-                  subtitle: Text(
-                    'Gerenciador GitHub para Android\n'
-                    'Desenvolvedor: @AdriedsonLemos',
-                  ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('Sobre • AL Sistemas'),
+                  subtitle: const Text('Apoio, contatos, projetos e comunicados'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AlAboutScreen(checkUpdates: () => SelfUpdateCoordinator.check(manual: true)))),
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -443,41 +443,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   children: const [
                     _ChangeNote(
-                      version: '2.0.156',
-                      text: 'Corrige a leitura de versões Android e mantém o indicador do cabeçalho em uma linha.',
+                      version: '2.0.159',
+                      text: 'Sincroniza workflows com o ZIP, com prévia de exclusões e opção de preservar.',
                     ),
                     _ChangeNote(
-                      version: '2.0.155',
-                      text: 'Corrige a validação de versão que interrompeu a build Android #143.',
+                      version: '2.0.158',
+                      text: 'Central AL Sistemas: Sobre, apoio, comunicados e configuração offline.',
                     ),
                     _ChangeNote(
-                      version: '2.0.154',
-                      text: 'Identifica repositórios públicos e privados ao lado do tamanho na lista.',
+                      version: '2.0.157',
+                      text: 'Filtra os arquivos compatíveis ao importar Secrets, preservando .env e variantes.',
                     ),
                   ],
                 ),
                 const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.payments_outlined),
-                  title: const Text('Apoiar via Pix'),
-                  subtitle: const Text('adriedson@outlook.com • toque para copiar'),
-                  trailing: const Icon(Icons.copy_rounded),
-                  onTap: () => _copySupportText(
-                    'adriedson@outlook.com',
-                    'Chave Pix copiada.',
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.feedback_outlined),
-                  title: const Text('Fale conosco / Feedback'),
-                  subtitle: const Text('adriedson@outlook.com • toque para copiar'),
-                  trailing: const Icon(Icons.copy_rounded),
-                  onTap: () => _copySupportText(
-                    'adriedson@outlook.com',
-                    'E-mail de contato copiado.',
-                  ),
-                ),
+                ListTile(leading: const Icon(Icons.volunteer_activism_outlined), title: const Text('Apoiar o projeto'), onTap: () => showSupport(context)),
                 const Divider(height: 1),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),

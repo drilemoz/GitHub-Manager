@@ -23,7 +23,7 @@ void main() {
     expect(block, contains('showDialog<_ConfirmZipResult>'));
     expect(block, contains("actionLabel: 'Alterar'"));
     expect(block, contains('const _ConfirmZipResult.changeBranch()'));
-    expect(block, contains('_ConfirmZipResult.submit(buildPolicy)'));
+    expect(block, contains('_ConfirmZipResult.submit(buildPolicy,'));
     expect(block, isNot(contains('Navigator.pop(dialogContext, true)')));
   });
 

@@ -40,6 +40,27 @@ void main() {
     expect(preview.deletedPaths, ['d.txt']);
     expect(preview.unchangedCount, 1);
   });
+  test('prévia identifica workflow obsoleto e permite preservar sem alterar outros arquivos', () async {
+    final temp = await Directory.systemTemp.createTemp('gm-workflows-');
+    addTearDown(() => temp.delete(recursive: true));
+    final same = 'igual'.codeUnits;
+    final yaml = 'name: Build'.codeUnits;
+    final archive = Archive()
+      ..addFile(ArchiveFile('Projeto/a.txt', same.length, same))
+      ..addFile(ArchiveFile('Projeto/.github/workflows/new.yaml', yaml.length, yaml));
+    final zip = File('${temp.path}/Projeto.zip')..writeAsBytesSync(ZipEncoder().encode(archive));
+    final project = await LocalProjectService().analyzeZip(zip.path);
+    final preview = await GitProjectUploadService(_PreviewClient(
+      sameSha: GitObjectHash.blobSha(same), changedOldSha: 'old',
+    )).previewZipSync(project: project, repositoryFullName: 'owner/repo', branch: 'main');
+    expect(preview.workflowDeletionCandidates, ['.github/workflows/android.yml']);
+    expect(preview.deletedPaths, ['.github/workflows/android.yml', 'b.txt', 'd.txt']);
+    final preserved = preview.preservingWorkflows();
+    expect(preserved.deletedPaths, ['b.txt', 'd.txt']);
+    expect(preserved.createdPaths, ['.github/workflows/new.yaml']);
+    expect(preserved.unchangedCount, preview.unchangedCount + 1);
+  });
+
 }
 
 class _PreviewClient extends GitHubApiClient {

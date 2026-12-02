@@ -1,3 +1,29 @@
+# GitHub Manager 2.0.159+200173 — Sincronização de workflows (2026-12-01)
+
+- O envio manual permite sincronizar workflows com o ZIP ou preservar os anteriores; por padrão sincroniza quando há YAML de workflow no ZIP e caminhos obsoletos na branch.
+- A prévia lista as exclusões e recalcula as proteções de envio. ZIP sem workflow YAML mantém os anteriores; outros arquivos de infraestrutura dentro da pasta continuam protegidos.
+- Autorizações por caminho persistem na fila e nas retomadas. A regra é compartilhada entre árvore incremental, completa e Contents API. Novas exclusões de workflows não aprovadas bloqueiam a tentativa em modo de sincronização.
+- A árvore resultante é conferida quando existem remoções de workflows; o Drive bloqueia envios com exclusões, exigindo revisão manual.
+- O envio individual pode criar vários commits, como nas versões anteriores. Histórico de execuções do Actions não é excluído.
+
+Flutter analyze/test, APK e validação em repositório real pendentes.
+
+# GitHub Manager 2.0.158+200172 — AL Sistemas Core (2026-12-01)
+
+- Central AL Sistemas com informações institucionais, contatos diretos, apoio voluntário por Pix e mural de apoiadores.
+- Boas-vindas e novidades compactas, com migração do histórico de versões e notas de Releases armazenadas antes do download.
+- Catálogo e comunicados preparados para a futura API, cache local, validação HTTPS e atualização periódica em primeiro plano.
+- Chave Pix protegida contra substituição remota; QR Code e Pix Copia e Cola não configurados.
+
+Consulte docs/AL_SISTEMAS_CORE.md. Flutter analyze/test e APK pendentes de CI.
+
+# GitHub Manager 2.0.157+200171 — Secrets (2026-12-01)
+
+- Adiciona navegação por pasta SAF com filtro por nome para .env, variantes, TXT, JSON e XML; preserva subpastas.
+- Downloads e recentes usam o seletor de documentos com filtro MIME e validação final por nome e conteúdo. Alguns provedores Android não classificam .env como texto; use uma pasta selecionável nesses casos.
+- Lê arquivos em memória, com limite de 6 MiB, sem novas permissões de armazenamento nem cópia persistente. Revisão e criptografia existentes preservadas.
+- Flutter analyze/test e APK dependem do GitHub Actions; teste em dispositivo pendente.
+
 # GitHub Manager 2.0.156+200170 — Identificação de versões (2026-12-01)
 
 - Centraliza a leitura literal de versionName em Gradle Kotlin/Groovy para resumo, detalhes, builds e ZIP.

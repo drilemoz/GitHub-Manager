@@ -26,6 +26,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
+    private val secretsFilePicker by lazy { SecretsFilePicker(this) }
     private var pendingStoragePermissionResult: MethodChannel.Result? = null
     private var reattachingCachedEngineOnCreate = false
     private var restoredActivityStateOnCreate = false
@@ -57,6 +58,16 @@ class MainActivity : FlutterActivity() {
             )
         }
         cleanupDuplicateRecentTasks()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        secretsFilePicker.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        secretsFilePicker.cancel()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,6 +136,10 @@ class MainActivity : FlutterActivity() {
             "br.com.githubmanager.app/platform",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "pickSecretsFile" -> secretsFilePicker.start(
+                    filteredFolder = call.argument<Boolean>("filteredFolder") != false,
+                    result = result,
+                )
                 "openUri" -> openUri(
                     rawUri = call.argument<String>("uri"),
                     mimeType = call.argument<String>("mimeType"),
@@ -139,6 +154,19 @@ class MainActivity : FlutterActivity() {
                     location = call.argument<String>("path"),
                     result = result,
                 )
+                "shareText" -> {
+                    try {
+                        val text = call.argument<String>("text") ?: ""
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(intent, "Compartilhar"))
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("SHARE_TEXT_FAILED", error.message, null)
+                    }
+                }
                 "shareFile" -> shareFile(
                     location = call.argument<String>("path"),
                     mimeType = call.argument<String>("mimeType"),

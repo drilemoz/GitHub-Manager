@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:github_manager/core/al_sistemas_core/core_service.dart';
+import 'package:github_manager/core/al_sistemas_core/core_ui.dart';
+import 'package:github_manager/core/platform/platform_actions.dart';
 
 class UpdateWhatsNewScreen extends StatelessWidget {
-  static const releaseNotesVersion = '2.0.156';
+  static const releaseNotesVersion = '2.0.159';
 
   const UpdateWhatsNewScreen({
     required this.versionLabel,
@@ -70,9 +73,23 @@ class UpdateWhatsNewScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     const _UpdateItem(
                       icon: Icons.check_circle_outline,
-                      title: 'Identificação de versões Android',
-                      description: 'O código Gradle não aparece mais como versão. Se a versão não puder ser lida, o cabeçalho informa isso de forma compacta.',
+                      title: 'Sincronização de workflows',
+                      description: 'Confira os workflows obsoletos e escolha removê-los ou preservá-los durante o envio do ZIP.',
                     ),
+                    FutureBuilder<String?>(
+                      future: AlSistemasCore.instance.releaseNotes(versionLabel.split('+').first),
+                      builder: (_, snapshot) => snapshot.data == null
+                        ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 12), child: Text(snapshot.data!)),
+                    ),
+                    TextButton.icon(onPressed: () async {
+                      try {
+                        final core = AlSistemasCore.instance;
+                        await core.initialize();
+                        await PlatformActions.openUri('${core.repository}/releases');
+                      } catch (_) { /* consulta auxiliar */ }
+                    }, icon: const Icon(Icons.history), label: const Text('Histórico completo')),
+                    TextButton.icon(onPressed: () => showSupport(context), icon: const Icon(Icons.favorite_border), label: const Text('Apoiar o projeto')),
+
                   ],
                 ),
               ),

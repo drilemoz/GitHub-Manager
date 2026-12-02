@@ -443,6 +443,7 @@ mixin RepositoryProjectSendFlow<T extends ConsumerStatefulWidget> on ConsumerSta
       var targetBranch = selectedBranch;
 
       late final ManagedUploadBuildPolicy buildPolicy;
+      late final List<String> approvedWorkflowDeletions;
       while (true) {
         final preparation = await _prepareUpload(
           project: project,
@@ -483,6 +484,7 @@ mixin RepositoryProjectSendFlow<T extends ConsumerStatefulWidget> on ConsumerSta
         final confirmedPolicy = confirmation.buildPolicy;
         if (confirmedPolicy == null) return;
         buildPolicy = confirmedPolicy;
+        approvedWorkflowDeletions = confirmation.approvedWorkflowDeletions;
         break;
       }
 
@@ -506,6 +508,7 @@ mixin RepositoryProjectSendFlow<T extends ConsumerStatefulWidget> on ConsumerSta
         repositoryFullName: repository.fullName,
         branch: targetBranch.name,
         buildPolicy: buildPolicy,
+        approvedWorkflowDeletions: approvedWorkflowDeletions,
       );
       queued = true; // Queue owns the snapshot until its durable copy exists.
       if (!mounted) return;
@@ -695,7 +698,7 @@ mixin RepositoryProjectSendFlow<T extends ConsumerStatefulWidget> on ConsumerSta
     RepositoryProjectInfo repositoryInfo,
     RepositoryBranch targetBranch,
     bool? branchHasApkWorkflow,
-    ProjectSyncPreview? syncPreview,
+    ProjectSyncPreview? initialSyncPreview,
     GitHubRateLimitSnapshot? rateLimit,
   ) async {
     final check = ProjectSafetyCheck.compare(
@@ -715,298 +718,331 @@ mixin RepositoryProjectSendFlow<T extends ConsumerStatefulWidget> on ConsumerSta
     if (!mounted) return null;
     final identityOverride =
         check.blocked && safetySettings.allowIdentityMismatchWithConfirmation;
-    final mustBlock = syncPreview == null ||
-        (check.blocked && !identityOverride);
-    final confirmationReasons = syncPreview == null
-        ? const <String>[]
-        : safetySettings.confirmationReasons(
-            modifiedCount: syncPreview.modifiedCount,
-            deletedCount: syncPreview.deletedCount,
-            createdCount: syncPreview.createdCount,
-            identityMismatch: identityOverride,
-          );
-    final requiresTypedConfirmation = syncPreview != null &&
-        safetySettings.requiresTypedConfirmation(
-          modifiedCount: syncPreview.modifiedCount,
-          deletedCount: syncPreview.deletedCount,
-          createdCount: syncPreview.createdCount,
-          identityMismatch: identityOverride,
-        );
+    final workflowCandidates = initialSyncPreview?.workflowDeletionCandidates ?? const <String>[];
+    var synchronizeWorkflows = workflowCandidates.isNotEmpty;
     var buildPolicy = branchHasApkWorkflow == false
         ? ManagedUploadBuildPolicy.skipNoWorkflow
         : ManagedUploadBuildPolicy.automatic;
 
     return showDialog<_ConfirmZipResult>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        title: Text(mustBlock ? 'Envio bloqueado' : 'Conferir envio'),
-        content: AdaptiveDialogBody(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  project.identityLabel,
-                  style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                Text(
-                  repository.fullName,
-                  style: Theme.of(dialogContext).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 8),
-                _BuildSafetyRow(
-                  label: 'Arquivo escolhido no Android',
-                  value: project.name,
-                  icon: Icons.folder_zip_outlined,
-                ),
-                _BuildSafetyRow(
-                  label: 'Integridade do ZIP (SHA-256)',
-                  value: project.sha256 == null
-                      ? 'Não verificada'
-                      : project.sha256!.length > 16
-                          ? '${project.sha256!.substring(0, 16)}…'
-                          : project.sha256!,
-                  icon: Icons.fingerprint_rounded,
-                ),
-                const SizedBox(height: 12),
-                _BuildSafetyRow(
-                  label: 'Branch de destino',
-                  value: targetBranch.isProtected
-                      ? '${targetBranch.name} • protegida'
-                      : targetBranch.name,
-                  icon: targetBranch.isProtected
-                      ? Icons.lock_outline_rounded
-                      : Icons.account_tree_outlined,
-                  actionLabel: 'Alterar',
-                  onAction: () => Navigator.pop(
-                    dialogContext,
-                    const _ConfirmZipResult.changeBranch(),
-                  ),
-                ),
-                _BuildSafetyRow(
-                  label: 'Versão: GitHub → ZIP',
-                  value: '${repositoryInfo.versionLabel ?? 'Não identificada'}  →  ${project.versionLabel ?? 'Não identificada'}',
-                  icon: Icons.compare_arrows_rounded,
-                ),
-                if (project.version == null && project.inferredVersion != null)
-                  Text(
-                    'Pista do nome do ZIP: ${project.inferredVersion}. Não usada na comparação.',
-                    style: Theme.of(dialogContext).textTheme.bodySmall,
-                  ),
-                const SizedBox(height: 6),
-                _UploadSyncSummary(preview: syncPreview,
-                  onViewFiles: syncPreview == null
-                      ? null : () => _showSyncPreview(dialogContext, syncPreview)),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: mustBlock
-                        ? Theme.of(dialogContext).colorScheme.errorContainer
-                        : identityOverride
-                            ? Theme.of(dialogContext).colorScheme.tertiaryContainer
-                        : check.warning
-                            ? Theme.of(dialogContext).colorScheme.tertiaryContainer
-                            : Theme.of(dialogContext).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(mustBlock
-                          ? Icons.block_rounded
-                          : identityOverride
-                              ? Icons.warning_amber_rounded
-                          : check.warning
-                              ? Icons.warning_amber_rounded
-                              : Icons.verified_rounded),
-                      const SizedBox(width: 9),
-                      Expanded(child: Text(
-                          syncPreview == null
-                              ? 'BLOQUEADO: não foi possível calcular as alterações. '
-                                  'Nenhum envio é permitido sem conferir a prévia dos arquivos.'
-                              : identityOverride
-                                  ? 'ALERTA: ${check.message.replaceFirst(RegExp(r'^BLOQUEADO:\s*'), '')}\n\nExceção manual habilitada nas Configurações. '
-                                      'Confira os arquivos e digite o repositório para autorizar este envio específico.'
-                                  : check.message,
-                          style: const TextStyle(fontWeight: FontWeight.w700))),
-                    ],
-                  ),
-                ),
-                if (check.warning || check.blocked ||
-                    repositoryInfo.metadataIssue != null ||
-                    repositoryInfo.nameSource == null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _showBuildSafetyHelp(
-                        dialogContext, project, repositoryInfo, check,
-                        repository: repository,
-                        branch: targetBranch.name,
-                      ),
-                      icon: const Icon(Icons.build_outlined),
-                      label: const Text('Diagnosticar / Como corrigir'),
-                    ),
-                  ),
-                if (mustBlock && check.blocked && syncPreview != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        if (mounted) context.push('/settings');
-                      },
-                      icon: const Icon(Icons.settings_outlined),
-                      label: const Text('Ajustar proteção em Configurações'),
-                    ),
-                  ),
-                if (syncPreview != null && syncPreview.deletedCount > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: Text(
-                      'Atenção: ${syncPreview.deletedCount} arquivo(s) serão removidos. Confira a prévia.',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(dialogContext).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 5),
-                ExpansionTile(
-                  key: const ValueKey('upload_technical_details'),
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 8),
-                  title: const Text('Detalhes técnicos e diagnóstico'),
-                  leading: const Icon(Icons.info_outline_rounded),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refreshDialog) {
+          final syncPreview = synchronizeWorkflows
+              ? initialSyncPreview : initialSyncPreview?.preservingWorkflows();
+          final mustBlock = syncPreview == null ||
+              (check.blocked && !identityOverride);
+          final confirmationReasons = syncPreview == null
+              ? const <String>[]
+              : safetySettings.confirmationReasons(
+                  modifiedCount: syncPreview.modifiedCount,
+                  deletedCount: syncPreview.deletedCount,
+                  createdCount: syncPreview.createdCount,
+                  identityMismatch: identityOverride,
+                );
+          final requiresTypedConfirmation = syncPreview != null &&
+              safetySettings.requiresTypedConfirmation(
+                modifiedCount: syncPreview.modifiedCount,
+                deletedCount: syncPreview.deletedCount,
+                createdCount: syncPreview.createdCount,
+                identityMismatch: identityOverride,
+              );
+          return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            title: Text(mustBlock ? 'Envio bloqueado' : 'Conferir envio'),
+            content: AdaptiveDialogBody(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _BuildSafetyRow(
-                      label: 'Projeto detectado',
-                      value: project.identityLabel,
-                      icon: Icons.inventory_2_outlined,
+                    Text(
+                      project.identityLabel,
+                      style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
-                    _BuildSafetyRow(
-                      label: 'Identidade usada',
-                      value: check.identitySource,
-                      icon: Icons.fingerprint_rounded,
+                    Text(
+                      repository.fullName,
+                      style: Theme.of(dialogContext).textTheme.bodySmall,
                     ),
+                    const SizedBox(height: 8),
                     _BuildSafetyRow(
-                      label: 'Fonte do nome remoto',
-                      value: repositoryInfo.nameSource ?? 'Nome do repositório (alternativa)',
-                      icon: Icons.text_fields_rounded,
-                    ),
-                    _BuildSafetyRow(
-                      label: 'Versão do ZIP',
-                      value: project.displayVersionLabel ?? 'Não identificada',
-                      icon: Icons.new_releases_outlined,
-                    ),
-                    _BuildSafetyRow(
-                      label: 'Versão no GitHub',
-                      value: repositoryInfo.displayVersionLabel ?? 'Não identificada',
-                      icon: Icons.history_rounded,
-                    ),
-                    if (project.applicationId?.isNotEmpty == true ||
-                        repositoryInfo.applicationId?.isNotEmpty == true)
-                      _BuildSafetyRow(
-                        label: 'Identidade Android',
-                        value: '${project.applicationId ?? 'não identificada'} → ${repositoryInfo.applicationId ?? 'não identificada'}',
-                        icon: Icons.android_rounded,
-                      ),
-                    _BuildSafetyRow(
-                      label: 'Conteúdo do ZIP',
-                      value: '${project.projectType} • ${project.fileCount} arquivos • ${project.folderCount} pastas',
+                      label: 'Arquivo escolhido no Android',
+                      value: project.name,
                       icon: Icons.folder_zip_outlined,
                     ),
-                    if (rateLimit != null)
-                      _BuildSafetyRow(
-                        label: 'API GitHub',
-                        value: rateLimit.label,
-                        icon: Icons.speed_rounded,
-                      ),
-                    Text(
-                      project.hasWorkflowFiles
-                          ? 'O ZIP contém workflows do GitHub Actions. Workflows existentes que não vierem no ZIP permanecem protegidos contra remoção acidental.'
-                          : branchHasApkWorkflow == true
-                              ? 'Workflow de APK detectado nesta branch.'
-                              : branchHasApkWorkflow == false
-                                  ? 'Esta branch não possui workflow de APK. O envio pode terminar sem build.'
-                                  : 'A presença de workflow de APK será verificada após o envio.',
+                    _BuildSafetyRow(
+                      label: 'Integridade do ZIP (SHA-256)',
+                      value: project.sha256 == null
+                          ? 'Não verificada'
+                          : project.sha256!.length > 16
+                              ? '${project.sha256!.substring(0, 16)}…'
+                              : project.sha256!,
+                      icon: Icons.fingerprint_rounded,
                     ),
-                    TextButton.icon(
-                      onPressed: () => _showBuildSafetyHelp(
-                        dialogContext, project, repositoryInfo, check,
-                        repository: repository,
-                        branch: targetBranch.name,
+                    const SizedBox(height: 12),
+                    _BuildSafetyRow(
+                      label: 'Branch de destino',
+                      value: targetBranch.isProtected
+                          ? '${targetBranch.name} • protegida'
+                          : targetBranch.name,
+                      icon: targetBranch.isProtected
+                          ? Icons.lock_outline_rounded
+                          : Icons.account_tree_outlined,
+                      actionLabel: 'Alterar',
+                      onAction: () => Navigator.pop(
+                        dialogContext,
+                        const _ConfirmZipResult.changeBranch(),
                       ),
-                      icon: const Icon(Icons.help_outline_rounded),
-                      label: const Text('Abrir diagnóstico completo'),
                     ),
+                    _BuildSafetyRow(
+                      label: 'Versão: GitHub → ZIP',
+                      value: '${repositoryInfo.versionLabel ?? 'Não identificada'}  →  ${project.versionLabel ?? 'Não identificada'}',
+                      icon: Icons.compare_arrows_rounded,
+                    ),
+                    if (project.version == null && project.inferredVersion != null)
+                      Text(
+                        'Pista do nome do ZIP: ${project.inferredVersion}. Não usada na comparação.',
+                        style: Theme.of(dialogContext).textTheme.bodySmall,
+                      ),
+                    const SizedBox(height: 6),
+                    if (workflowCandidates.isNotEmpty) ...[
+                      SwitchListTile(
+                        key: const ValueKey('sync_workflows'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Sincronizar workflows com o ZIP'),
+                        subtitle: Text(synchronizeWorkflows
+                            ? '${workflowCandidates.length} workflow(s) antigo(s) serão excluídos.'
+                            : 'Workflows antigos serão preservados.'),
+                        value: synchronizeWorkflows,
+                        onChanged: (value) => refreshDialog(() => synchronizeWorkflows = value),
+                      ),
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(synchronizeWorkflows ? 'Workflows a excluir' : 'Workflows preservados'),
+                        initiallyExpanded: workflowCandidates.length <= 3,
+                        children: [
+                          for (final path in workflowCandidates)
+                            ListTile(dense: true, contentPadding: EdgeInsets.zero,
+                              leading: Icon(synchronizeWorkflows ? Icons.delete_outline : Icons.shield_outlined),
+                              title: Text(path)),
+                        ],
+                      ),
+                    ],
+                    _UploadSyncSummary(preview: syncPreview,
+                      onViewFiles: syncPreview == null
+                          ? null : () => _showSyncPreview(dialogContext, syncPreview)),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: mustBlock
+                            ? Theme.of(dialogContext).colorScheme.errorContainer
+                            : identityOverride
+                                ? Theme.of(dialogContext).colorScheme.tertiaryContainer
+                            : check.warning
+                                ? Theme.of(dialogContext).colorScheme.tertiaryContainer
+                                : Theme.of(dialogContext).colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(mustBlock
+                              ? Icons.block_rounded
+                              : identityOverride
+                                  ? Icons.warning_amber_rounded
+                              : check.warning
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.verified_rounded),
+                          const SizedBox(width: 9),
+                          Expanded(child: Text(
+                              syncPreview == null
+                                  ? 'BLOQUEADO: não foi possível calcular as alterações. '
+                                      'Nenhum envio é permitido sem conferir a prévia dos arquivos.'
+                                  : identityOverride
+                                      ? 'ALERTA: ${check.message.replaceFirst(RegExp(r'^BLOQUEADO:\s*'), '')}\n\nExceção manual habilitada nas Configurações. '
+                                          'Confira os arquivos e digite o repositório para autorizar este envio específico.'
+                                      : check.message,
+                              style: const TextStyle(fontWeight: FontWeight.w700))),
+                        ],
+                      ),
+                    ),
+                    if (check.warning || check.blocked ||
+                        repositoryInfo.metadataIssue != null ||
+                        repositoryInfo.nameSource == null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => _showBuildSafetyHelp(
+                            dialogContext, project, repositoryInfo, check,
+                            repository: repository,
+                            branch: targetBranch.name,
+                          ),
+                          icon: const Icon(Icons.build_outlined),
+                          label: const Text('Diagnosticar / Como corrigir'),
+                        ),
+                      ),
+                    if (mustBlock && check.blocked && syncPreview != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(dialogContext);
+                            if (mounted) context.push('/settings');
+                          },
+                          icon: const Icon(Icons.settings_outlined),
+                          label: const Text('Ajustar proteção em Configurações'),
+                        ),
+                      ),
+                    if (syncPreview != null && syncPreview.deletedCount > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 7),
+                        child: Text(
+                          'Atenção: ${syncPreview.deletedCount} arquivo(s) serão removidos. Confira a prévia.',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(dialogContext).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 5),
+                    ExpansionTile(
+                      key: const ValueKey('upload_technical_details'),
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 8),
+                      title: const Text('Detalhes técnicos e diagnóstico'),
+                      leading: const Icon(Icons.info_outline_rounded),
+                      children: [
+                        _BuildSafetyRow(
+                          label: 'Projeto detectado',
+                          value: project.identityLabel,
+                          icon: Icons.inventory_2_outlined,
+                        ),
+                        _BuildSafetyRow(
+                          label: 'Identidade usada',
+                          value: check.identitySource,
+                          icon: Icons.fingerprint_rounded,
+                        ),
+                        _BuildSafetyRow(
+                          label: 'Fonte do nome remoto',
+                          value: repositoryInfo.nameSource ?? 'Nome do repositório (alternativa)',
+                          icon: Icons.text_fields_rounded,
+                        ),
+                        _BuildSafetyRow(
+                          label: 'Versão do ZIP',
+                          value: project.displayVersionLabel ?? 'Não identificada',
+                          icon: Icons.new_releases_outlined,
+                        ),
+                        _BuildSafetyRow(
+                          label: 'Versão no GitHub',
+                          value: repositoryInfo.displayVersionLabel ?? 'Não identificada',
+                          icon: Icons.history_rounded,
+                        ),
+                        if (project.applicationId?.isNotEmpty == true ||
+                            repositoryInfo.applicationId?.isNotEmpty == true)
+                          _BuildSafetyRow(
+                            label: 'Identidade Android',
+                            value: '${project.applicationId ?? 'não identificada'} → ${repositoryInfo.applicationId ?? 'não identificada'}',
+                            icon: Icons.android_rounded,
+                          ),
+                        _BuildSafetyRow(
+                          label: 'Conteúdo do ZIP',
+                          value: '${project.projectType} • ${project.fileCount} arquivos • ${project.folderCount} pastas',
+                          icon: Icons.folder_zip_outlined,
+                        ),
+                        if (rateLimit != null)
+                          _BuildSafetyRow(
+                            label: 'API GitHub',
+                            value: rateLimit.label,
+                            icon: Icons.speed_rounded,
+                          ),
+                        Text(
+                          project.hasWorkflowFiles
+                              ? (synchronizeWorkflows ? 'Os workflows obsoletos listados serão removidos conforme a prévia.' : 'Workflows existentes ausentes no ZIP serão preservados.')
+                              : branchHasApkWorkflow == true
+                                  ? 'Workflow de APK detectado nesta branch.'
+                                  : branchHasApkWorkflow == false
+                                      ? 'Esta branch não possui workflow de APK. O envio pode terminar sem build.'
+                                      : 'A presença de workflow de APK será verificada após o envio.',
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _showBuildSafetyHelp(
+                            dialogContext, project, repositoryInfo, check,
+                            repository: repository,
+                            branch: targetBranch.name,
+                          ),
+                          icon: const Icon(Icons.help_outline_rounded),
+                          label: const Text('Abrir diagnóstico completo'),
+                        ),
+                      ],
+                    ),
+                    if (branchHasApkWorkflow == false)
+                      const ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: Icon(Icons.code_rounded),
+                        title: Text('Build não utilizada neste projeto'),
+                        subtitle: Text('Os arquivos serão enviados sem iniciar GitHub Actions.'),
+                      )
+                    else
+                      StatefulBuilder(
+                        builder: (context, setBuildState) => CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: buildPolicy == ManagedUploadBuildPolicy.automatic,
+                          onChanged: (value) => setBuildState(() {
+                            buildPolicy = value == true
+                                ? ManagedUploadBuildPolicy.automatic
+                                : ManagedUploadBuildPolicy.skipByUser;
+                          }),
+                          title: const Text('Iniciar build após o envio'),
+                        ),
+                      ),
                   ],
                 ),
-                if (branchHasApkWorkflow == false)
-                  const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    leading: Icon(Icons.code_rounded),
-                    title: Text('Build não utilizada neste projeto'),
-                    subtitle: Text('Os arquivos serão enviados sem iniciar GitHub Actions.'),
-                  )
-                else
-                  StatefulBuilder(
-                    builder: (context, setBuildState) => CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      value: buildPolicy == ManagedUploadBuildPolicy.automatic,
-                      onChanged: (value) => setBuildState(() {
-                        buildPolicy = value == true
-                            ? ManagedUploadBuildPolicy.automatic
-                            : ManagedUploadBuildPolicy.skipByUser;
-                      }),
-                      title: const Text('Iniciar build após o envio'),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton.icon(
-            onPressed: mustBlock
-                ? null
-                : () async {
-                    if (requiresTypedConfirmation) {
-                      final accepted = await _confirmRemovalWithRepositoryName(
-                        dialogContext,
-                        repository.fullName,
-                        syncPreview!,
-                        project: project,
-                        reasons: confirmationReasons,
-                        identityOverride: identityOverride,
-                      );
-                      if (accepted != true || !dialogContext.mounted) return;
-                    }
-                    if (dialogContext.mounted) {
-                      Navigator.pop(dialogContext,
-                          _ConfirmZipResult.submit(buildPolicy));
-                    }
-                  },
-            icon: Icon(mustBlock || check.warning || identityOverride
-                ? Icons.warning_amber_rounded : Icons.cloud_upload_outlined),
-            label: Text(mustBlock
-                ? 'Envio bloqueado'
-                : requiresTypedConfirmation
-                    ? 'Confirmar envio'
-                    : check.warning ? 'Enviar mesmo assim' : 'Enviar versão'),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton.icon(
+                onPressed: mustBlock
+                    ? null
+                    : () async {
+                        if (requiresTypedConfirmation) {
+                          final accepted = await _confirmRemovalWithRepositoryName(
+                            dialogContext,
+                            repository.fullName,
+                            syncPreview!,
+                            project: project,
+                            reasons: confirmationReasons,
+                            identityOverride: identityOverride,
+                          );
+                          if (accepted != true || !dialogContext.mounted) return;
+                        }
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext,
+                              _ConfirmZipResult.submit(buildPolicy,
+                                approvedWorkflowDeletions: synchronizeWorkflows
+                                    ? List.unmodifiable(workflowCandidates) : const <String>[]));
+                        }
+                      },
+                icon: Icon(mustBlock || check.warning || identityOverride
+                    ? Icons.warning_amber_rounded : Icons.cloud_upload_outlined),
+                label: Text(mustBlock
+                    ? 'Envio bloqueado'
+                    : requiresTypedConfirmation
+                        ? 'Confirmar envio'
+                        : check.warning ? 'Enviar mesmo assim' : 'Enviar versão'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1338,12 +1374,16 @@ class _UploadPreparation {
 }
 
 class _ConfirmZipResult {
-  const _ConfirmZipResult.submit(this.buildPolicy) : changeBranch = false;
+  const _ConfirmZipResult.submit(this.buildPolicy, {
+    this.approvedWorkflowDeletions = const <String>[],
+  }) : changeBranch = false;
 
   const _ConfirmZipResult.changeBranch()
       : buildPolicy = null,
+        approvedWorkflowDeletions = const <String>[],
         changeBranch = true;
 
   final ManagedUploadBuildPolicy? buildPolicy;
+  final List<String> approvedWorkflowDeletions;
   final bool changeBranch;
 }

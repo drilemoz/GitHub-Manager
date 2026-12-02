@@ -95,6 +95,7 @@ class _ManagedUploadState {
         name: item.zipName,
         archiveBytes: item.archiveBytes,
         sha256: item.archiveSha256,
+        approvedWorkflowDeletions: item.approvedWorkflowDeletions,
         uncompressedBytes: item.uncompressedBytes,
         fileCount: item.fileCount,
         folderCount: item.folderCount,

@@ -7,7 +7,7 @@ const selfUpdatePackage = 'br.com.githubmanager.app';
 class SelfUpdateRelease {
   const SelfUpdateRelease({required this.version, required this.code,
     required this.assetId, required this.fileName, required this.url,
-    required this.authenticated});
+    required this.authenticated, this.notes = ''});
 
   final String version;
   final int code;
@@ -15,6 +15,7 @@ class SelfUpdateRelease {
   final String fileName;
   final String url;
   final bool authenticated;
+  final String notes;
 
   /// Somente releases estáveis com o APK universal oficial e tag correspondente.
   static SelfUpdateRelease? select(List<dynamic> releases, int installedCode,
@@ -45,7 +46,8 @@ class SelfUpdateRelease {
           continue;
         }
         best = SelfUpdateRelease(version: version, code: code, assetId: id,
-          fileName: name, url: url, authenticated: authenticated);
+          fileName: name, url: url, authenticated: authenticated,
+          notes: release['body'] is String ? release['body'] as String : '');
       }
     }
     return best;

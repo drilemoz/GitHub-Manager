@@ -18,11 +18,20 @@ void main() {
     expect(actions, contains('Copiar resultado'));
   });
 
-  test('seletor permite .env sem filtrar arquivos ocultos', () {
+  test('seletor filtra por nome na pasta sem perder .env ocultos', () {
     final service = File(
       'lib/features/secrets/data/repository_secrets_service.dart',
     ).readAsStringSync();
-    expect(service, contains('type: FileType.any'));
+    final native = File(
+      'android/app/src/main/kotlin/br/com/githubmanager/app/SecretsFilePicker.kt',
+    ).readAsStringSync();
+    expect(service, contains("'pickSecretsFile'"));
+    expect(native, contains('Intent.ACTION_OPEN_DOCUMENT_TREE'));
+    expect(native, contains('directory || isSupportedName(name)'));
+    expect(native, contains('Intent.EXTRA_MIME_TYPES'));
+    expect(native, contains('name.startsWith(".env.")'));
+    expect(native, contains('require(name != null && isSupportedName(name))'));
+    expect(native, contains('total <= MAX_BYTES'));
     expect(service, contains("name == '.env'"));
     expect(service, contains("name.startsWith('.env.')"));
     expect(service, contains('utf8.decode(bytes, allowMalformed: false)'));

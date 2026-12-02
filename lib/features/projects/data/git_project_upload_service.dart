@@ -22,11 +22,8 @@ class GitProjectUploadService {
 
   final GitHubApiClient _client;
 
-  /// GitHub Actions workflows are repository infrastructure. A project ZIP can
-  /// replace a workflow by including the same path, but a normal project sync
-  /// must not delete an existing workflow simply because the ZIP omitted
-  /// `.github/workflows`. This prevents a successful upload from disabling the
-  /// very build that should run immediately afterwards.
+  /// Protect infrastructure unless an exact obsolete workflow was approved
+  /// and the ZIP supplies at least one root-level workflow YAML file.
   static bool isProtectedRepositoryInfrastructurePath(String path) {
     final normalized = path
         .replaceAll('\\', '/')
@@ -35,12 +32,40 @@ class GitProjectUploadService {
     return normalized.startsWith('.github/workflows/');
   }
 
+  static bool isWorkflowFile(String path) =>
+      RegExp(r'^\.github/workflows/[^/]+\.ya?ml$').hasMatch(path);
+
   static bool shouldRemoveRepositoryPath({
     required String path,
     required Set<String> zipPaths,
+    Set<String> approvedWorkflowDeletions = const <String>{},
   }) =>
       !zipPaths.contains(path) &&
-      !isProtectedRepositoryInfrastructurePath(path);
+      (!isProtectedRepositoryInfrastructurePath(path) ||
+          (isWorkflowFile(path) &&
+           approvedWorkflowDeletions.contains(path) &&
+           zipPaths.any(isWorkflowFile)));
+
+  static Set<String> workflowDeletionCandidates(
+    Iterable<String> existingPaths, Set<String> zipPaths,
+  ) => zipPaths.any(isWorkflowFile)
+      ? existingPaths.where((path) => isWorkflowFile(path) && !zipPaths.contains(path)).toSet()
+      : <String>{};
+
+  // A resumed upload may see already deleted paths, but never authorize new
+  // ones that were not shown in the confirmation dialog.
+  static Set<String> _approvedDeletions(ZipProjectPreview project,
+      Iterable<String> existingPaths, Set<String> zipPaths) {
+    final approved = project.approvedWorkflowDeletions.toSet();
+    if (approved.isNotEmpty &&
+        workflowDeletionCandidates(existingPaths, zipPaths).difference(approved).isNotEmpty) {
+      throw const RepositoryFileException(
+        'Novos workflows obsoletos foram encontrados após a prévia. Selecione o ZIP novamente para revisar as remoções.',
+        code: 'UPLOAD_WORKFLOW_PREVIEW_CHANGED',
+      );
+    }
+    return approved;
+  }
 
   Future<ProjectSyncPreview> previewZipSync({
     required ZipProjectPreview project,
@@ -123,8 +148,10 @@ class GitProjectUploadService {
       input.closeSync();
     }
 
+    final workflowCandidates = workflowDeletionCandidates(existingEntries.keys, newPaths);
     final deleted = existingEntries.keys
-        .where((path) => shouldRemoveRepositoryPath(path: path, zipPaths: newPaths))
+        .where((path) => shouldRemoveRepositoryPath(path: path, zipPaths: newPaths,
+            approvedWorkflowDeletions: workflowCandidates))
         .toList(growable: false)
       ..sort();
     created.sort();
@@ -134,6 +161,7 @@ class GitProjectUploadService {
       modifiedPaths: List.unmodifiable(modified),
       deletedPaths: List.unmodifiable(deleted),
       unchangedCount: unchanged,
+      workflowDeletionCandidates: List.unmodifiable(workflowCandidates.toList()..sort()),
     );
   }
 
@@ -364,6 +392,13 @@ class GitProjectUploadService {
       }
     }
 
+    await _verifyWorkflowTree(
+      repositoryFullName: repositoryFullName,
+      treeSha: newTreeSha,
+      removedPaths: prepared.stalePaths,
+      expectedPaths: prepared.projectEntries.map((entry) => entry['path'] as String),
+    );
+
     if (newTreeSha == snapshot.baseTreeSha) {
       onProgress?.call(
         ProjectUploadProgress(
@@ -440,6 +475,11 @@ class GitProjectUploadService {
       ),
     );
 
+    if (prepared.stalePaths.any(isWorkflowFile)) {
+      await _verifyBranchHead(repositoryFullName: repositoryFullName,
+        branch: branch, expectedSha: newCommitSha, method: effectiveMethod,
+        onProgress: onProgress);
+    }
     onProgress?.call(
       ProjectUploadProgress(
         phase: 'Concluído',
@@ -753,11 +793,13 @@ class GitProjectUploadService {
       input.closeSync();
     }
 
+    final approved = _approvedDeletions(project, existingEntries.keys, newPaths);
     final preservedInfrastructure = existingEntries.entries
         .where(
           (entry) =>
               !newPaths.contains(entry.key) &&
-              isProtectedRepositoryInfrastructurePath(entry.key),
+              isProtectedRepositoryInfrastructurePath(entry.key) &&
+              !shouldRemoveRepositoryPath(path: entry.key, zipPaths: newPaths, approvedWorkflowDeletions: approved),
         )
         .toList(growable: false);
 
@@ -788,6 +830,7 @@ class GitProjectUploadService {
           (path) => shouldRemoveRepositoryPath(
             path: path,
             zipPaths: newPaths,
+            approvedWorkflowDeletions: approved,
           ),
         )
         .toList()
@@ -905,11 +948,13 @@ class GitProjectUploadService {
       input.closeSync();
     }
 
+    final approved = _approvedDeletions(project, snapshot.existingEntries.keys, newPaths);
     final stalePaths = snapshot.existingEntries.keys
         .where(
           (path) => shouldRemoveRepositoryPath(
             path: path,
             zipPaths: newPaths,
+            approvedWorkflowDeletions: approved,
           ),
         )
         .toList()
@@ -1097,6 +1142,21 @@ class GitProjectUploadService {
       );
     }
 
+    if (stalePaths.any(isWorkflowFile)) {
+      final commit = await _client.get<Map<String, dynamic>>(
+        '/repos/$repositoryFullName/git/commits/$expectedHead',
+      );
+      final tree = commit.data?['tree'];
+      final treeSha = tree is Map ? tree['sha']?.toString() : null;
+      if (treeSha == null || treeSha.isEmpty) {
+        throw const UnexpectedAppException('TREE_SHA_MISSING');
+      }
+      await _verifyWorkflowTree(repositoryFullName: repositoryFullName,
+        treeSha: treeSha, removedPaths: stalePaths, expectedPaths: newPaths);
+      await _verifyBranchHead(repositoryFullName: repositoryFullName,
+        branch: branch, expectedSha: expectedHead, method: ProjectUploadMethod.contentsApi,
+        onProgress: onProgress);
+    }
     onProgress?.call(
       ProjectUploadProgress(
         phase: 'Concluído',
@@ -1112,6 +1172,33 @@ class GitProjectUploadService {
       method: ProjectUploadMethod.contentsApi,
       commitCount: commitCount,
     );
+  }
+
+  Future<void> _verifyWorkflowTree({
+    required String repositoryFullName,
+    required String treeSha,
+    required Iterable<String> removedPaths,
+    required Iterable<String> expectedPaths,
+  }) async {
+    final removed = removedPaths.where(isWorkflowFile).toSet();
+    if (removed.isEmpty) return;
+    final response = await _client.get<Map<String, dynamic>>(
+      '/repos/$repositoryFullName/git/trees/$treeSha',
+      queryParameters: const {'recursive': '1'},
+    );
+    final raw = response.data?['tree'];
+    if (response.data?['truncated'] == true || raw is! List) {
+      throw const UnexpectedAppException('UPLOAD_WORKFLOW_TREE_UNVERIFIED');
+    }
+    final actual = raw.whereType<Map>().where((entry) => entry['type'] == 'blob')
+        .map((entry) => entry['path']).whereType<String>().toSet();
+    if (removed.any(actual.contains) ||
+        !actual.containsAll(expectedPaths.where(isWorkflowFile))) {
+      throw const RepositoryFileException(
+        'A árvore Git não corresponde aos workflows aprovados. Confira a branch antes de tentar novamente.',
+        code: 'UPLOAD_WORKFLOW_TREE_MISMATCH',
+      );
+    }
   }
 
   void _validateContentsFallback({

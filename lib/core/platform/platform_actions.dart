@@ -122,6 +122,9 @@ abstract final class PlatformActions {
   static Future<String?> installApk(String location) =>
       _channel.invokeMethod<String>('installApk', {'path': location});
 
+  static Future<void> shareText(String text) =>
+      _channel.invokeMethod<void>('shareText', {'text': text});
+
   static Future<void> shareFile(String location, {String? mimeType}) async {
     final arguments = <String, dynamic>{'path': location};
     if (mimeType != null) {

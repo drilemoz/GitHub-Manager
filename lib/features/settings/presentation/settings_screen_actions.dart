@@ -742,17 +742,6 @@ mixin _SettingsScreenActions on ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _copySupportText(String value, String message) async {
-    await Clipboard.setData(ClipboardData(text: value));
-    if (mounted) {
-      showCenteredNotice(
-        context,
-        message,
-        kind: CenteredNoticeKind.success,
-      );
-    }
-  }
-
   void _showError(Object error) {
     final message = error is AppException ? error.message : 'Não foi possível concluir a operação.';
     showCenteredNotice(context, message);

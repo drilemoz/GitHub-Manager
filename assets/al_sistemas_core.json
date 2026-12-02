@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "configVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00Z",
+  "organization": {"name": "AL Sistemas", "country": "Brasil", "independent": true},
+  "developer": {"name": "Adriedson Lemos"},
+  "contacts": {"email": "drilemoz@gmail.com", "whatsapp": "+55 37 99874-7642", "whatsappUrl": "https://wa.me/5537998747642", "website": "https://alsistemas.vercel.app", "developerWebsite": "https://adriedsonlemos.vercel.app"},
+  "donations": {"enabled": true, "pixKey": "drilemoz@gmail.com", "pixKeyType": "email", "pixPayload": null, "qrCodeUrl": null},
+  "supporters": [],
+  "applications": [],
+  "announcements": [],
+  "appConfig": {"br.com.githubmanager.app": {"repository": "https://github.com/drilemoz/GitHub-Manager", "welcomeEnabled": true, "announcementsEnabled": true, "welcomeMessage": null}},
+  "preferences": {"refreshHours": 24, "donationReminders": false}
+}

@@ -54,4 +54,24 @@ void main() {
       isFalse,
     );
   });
+  test('workflow obsoleto exige substituto YAML no ZIP e autorização exata', () {
+    const old = '.github/workflows/old.yml';
+    const newPath = '.github/workflows/new.yaml';
+    const zip = {newPath, 'lib/main.dart'};
+    expect(GitProjectUploadService.workflowDeletionCandidates(
+      [old, newPath, '.github/workflows/README.md'], zip), {old});
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: old, zipPaths: zip), isFalse);
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: old, zipPaths: zip, approvedWorkflowDeletions: {old}), isTrue);
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: newPath, zipPaths: zip, approvedWorkflowDeletions: {newPath}), isFalse);
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: old, zipPaths: {'lib/main.dart'}, approvedWorkflowDeletions: {old}), isFalse);
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: old, zipPaths: {'.github/workflows/README.md'}, approvedWorkflowDeletions: {old}), isFalse);
+    expect(GitProjectUploadService.shouldRemoveRepositoryPath(
+      path: '.github/workflows/README.md', zipPaths: zip,
+      approvedWorkflowDeletions: {'.github/workflows/README.md'}), isFalse);
+  });
 }

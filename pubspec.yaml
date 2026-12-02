@@ -4,7 +4,7 @@ publish_to: "none"
 
 # Fonte canônica de versionName/versionCode.
 # Nunca duplicar a versão manualmente em Gradle, UI ou workflows.
-version: 2.0.156+200170
+version: 2.0.159+200173
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -37,3 +37,6 @@ flutter:
   uses-material-design: true
   assets:
     - github-manager.json
+    - assets/al_sistemas_core.json
+    - assets/al_app_icon.png
+    - docs/RELEASE_2.0.159.md

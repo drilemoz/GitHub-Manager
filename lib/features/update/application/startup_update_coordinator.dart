@@ -1,18 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:github_manager/app/router/app_router.dart';
+import 'package:github_manager/core/al_sistemas_core/core_navigation.dart';
+import 'package:github_manager/core/al_sistemas_core/core_service.dart';
+import 'package:github_manager/core/al_sistemas_core/core_ui.dart';
 import 'package:github_manager/core/persistence/local_database.dart';
 import 'package:github_manager/core/platform/platform_actions.dart';
 import 'package:github_manager/core/telemetry/app_telemetry_service.dart';
 import 'package:github_manager/core/widgets/installed_version_banner.dart';
+import 'package:github_manager/features/downloads/presentation/download_providers.dart';
 import 'package:github_manager/features/update/presentation/self_update_dialog.dart';
-import 'package:github_manager/features/update/presentation/update_whats_new_screen.dart';
+import 'package:github_manager/features/uploads/presentation/upload_providers.dart';
 
 /// Abre as novidades somente depois que a Activity e a primeira interface
 /// Flutter estão estáveis.
 ///
-/// A tela não participa do `MaterialApp.builder`: ela é uma rota opaca comum.
+/// O diálogo é aberto fora do `MaterialApp.builder`, exclusivamente na Home.
 /// Em reattach de um FlutterEngine já em execução, a abertura automática é
 /// pulada para não disputar o ciclo de splash/reattach do Android.
 class StartupUpdateCoordinator with WidgetsBindingObserver {
@@ -130,76 +135,35 @@ class StartupUpdateCoordinator with WidgetsBindingObserver {
       final lastSeen = await LocalDatabase.shared
           .readJson(_lastSeenVersionKey)
           .timeout(_storageTimeout);
-      if (lastSeen?.toString() == version) {
-        _finishForProcess();
-        return;
-      }
-
-      await AppTelemetryService.instance.recordInfo(
-        source: 'startup.whats_new_needed',
-        message: 'Versão atual ainda não teve as novidades confirmadas',
-        context: {
-          ...launchState.toTelemetryContext(),
-          'version': version,
-          if (lastSeen != null) 'lastSeenVersion': lastSeen.toString(),
-        },
-      );
-
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        return;
-      }
-
-      if (_finishedForProcess) return;
-      final navigator = rootNavigatorKey.currentState;
-      if (navigator == null) {
+      final core = AlSistemasCore.instance;
+      await core.initialize().timeout(_storageTimeout);
+      final context = rootNavigatorKey.currentContext;
+      if (context == null || !await canPresentAutomatically(context)) {
         retryAfterAttempt = _requestReadinessRetry();
-        if (!retryAfterAttempt) _finishForProcess();
+        if (!retryAfterAttempt) _finishForProcess(checkForUpdate: false);
         return;
       }
-
-      final routeResult = navigator.push<bool>(
-        MaterialPageRoute<bool>(
-          settings: const RouteSettings(name: 'startup-whats-new'),
-          builder: (routeContext) => UpdateWhatsNewScreen(
-            versionLabel: version,
-            requireConfirmation: true,
-            onContinue: () async {
-              if (routeContext.mounted) {
-                Navigator.of(routeContext).pop(true);
-              }
-            },
-          ),
-        ),
-      );
-
-      await AppTelemetryService.instance.recordInfo(
-        source: 'startup.whats_new_route_opened',
-        message: 'Rota opaca de novidades aberta após startup estável',
-        context: {
-          ...launchState.toTelemetryContext(),
-          'version': version,
-        },
-      );
-
-      await WidgetsBinding.instance.endOfFrame;
-      await AppTelemetryService.instance.recordInfo(
-        source: 'startup.whats_new_first_frame',
-        message: 'Primeiro frame da rota de novidades apresentado',
-        context: {'version': version},
-      );
-
-      final confirmed = await routeResult;
-      if (confirmed == true) {
-        await LocalDatabase.shared
-            .putJson(_lastSeenVersionKey, version)
-            .timeout(const Duration(seconds: 2));
-        await AppTelemetryService.instance.recordInfo(
-          source: 'startup.whats_new_continue',
-          message: 'Novidades confirmadas pela ação Continuar',
-          context: {'version': version},
-        );
-        _finishForProcess();
+      if (_finishedForProcess || !context.mounted) return;
+      if (lastSeen?.toString() != version) {
+        // Migra o registro legado: instalação existente recebe novidades;
+        // instalação sem histórico recebe somente boas-vindas.
+        final presented = await showInstitutionalStartup(context,
+          version: version, previous: lastSeen?.toString(),
+          mayPresent: () => !_finishedForProcess && isSafeHome(context));
+        if (!presented) {
+          retryAfterAttempt = _requestReadinessRetry();
+          if (!retryAfterAttempt) _finishForProcess(checkForUpdate: false);
+          return;
+        }
+        await LocalDatabase.shared.putJson(_lastSeenVersionKey, version)
+            .timeout(_storageTimeout);
+      } else {
+        final announcement = await core.nextAnnouncement();
+        if (announcement != null && !_finishedForProcess && isSafeHome(context) && context.mounted) {
+          await showAnnouncement(context, announcement);
+        }
       }
+      _finishForProcess();
     } catch (error, stackTrace) {
       await AppTelemetryService.instance.recordError(
         source: 'startup.whats_new_check',
@@ -219,6 +183,24 @@ class StartupUpdateCoordinator with WidgetsBindingObserver {
         );
       }
     }
+  }
+
+  static bool isSafeHome(BuildContext context) {
+    if (!context.mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        appRouter.routeInformationProvider.value.uri.path != '/' ||
+        !CoreNavigationObserver.instance.isPage ||
+        WidgetsBinding.instance.platformDispatcher.views.any((v) => v.viewInsets.bottom > 0)) return false;
+    final providers = ProviderScope.containerOf(context, listen: false);
+    return providers.read(uploadManagerProvider).activeCount == 0 &&
+        providers.read(downloadManagerProvider).activeCount == 0;
+  }
+
+  static Future<bool> canPresentAutomatically(BuildContext context) async {
+    if (!isSafeHome(context)) return false;
+    final providers = ProviderScope.containerOf(context, listen: false);
+    await Future.wait([providers.read(uploadManagerProvider).ready,
+      providers.read(downloadManagerProvider).ready]).timeout(_storageTimeout);
+    return isSafeHome(context);
   }
 
   bool _requestReadinessRetry() {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:github_manager/app/github_manager_app.dart';
 import 'package:github_manager/app/theme/app_theme_controller.dart';
+import 'package:github_manager/core/al_sistemas_core/core_refresh_watcher.dart';
 import 'package:github_manager/core/background/build_monitor_service.dart';
 import 'package:github_manager/core/notifications/notification_navigation_service.dart';
 import 'package:github_manager/core/persistence/local_database.dart';
@@ -147,6 +148,7 @@ Future<void> _initializeAfterFirstFrame() async {
     _recordNonFatal('startup.system_ui_settings', error, stackTrace);
   }
 
+  CoreRefreshWatcher.instance.start();
   StartupUpdateCoordinator.instance.start();
 
   try {

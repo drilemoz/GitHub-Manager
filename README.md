@@ -1,4 +1,10 @@
-# GitHub Manager 2.0.156
+# GitHub Manager 2.0.159
+
+> Versão 2.0.159+200173: sincronização seletiva dos workflows, prévia de remoções e proteção na fila. Consulte docs/RELEASE_2.0.159.md.
+
+> Versão 2.0.158+200172: AL Sistemas Core, apoio voluntário, Sobre e comunicados. Consulte docs/AL_SISTEMAS_CORE.md.
+
+> Versão 2.0.157+200171: lista filtrada de arquivos para importar Secrets. Consulte docs/RELEASE_2.0.157.md.
 
 > Versão 2.0.156+200170: corrige a identificação de versões Android e o cabeçalho do projeto. Consulte docs/RELEASE_2.0.156.md.
 
